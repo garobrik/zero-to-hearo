@@ -308,18 +308,88 @@
 
 .lib-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
   flex: 0 0 auto;
   width: 100%;
-  padding-block: 9px;
+  padding-block: 4px;
+}
+
+.lib-main {
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 .lib-load {
   flex: 1 1 auto;
   min-width: 0;
-  padding: clamp(8px, 1.9vh, 14px) 0;
+  padding: clamp(6px, 1.5vh, 12px) 0;
   text-align: left;
+}
+
+.lib-actions {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(10px, 3vw, 22px);
+  margin-top: -2px;
+}
+
+.lib-rename,
+.lib-download {
+  min-height: 44px;
+  padding: 0 2px;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  opacity: 0.55;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.lib-rename:hover:not(:disabled),
+.lib-download:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.lib-rename-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: clamp(6px, 1.5vh, 12px) 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+@media (min-width: 40rem) {
+  .lib-row {
+    flex-wrap: nowrap;
+    padding-block: 2px;
+  }
+
+  .lib-main {
+    flex: 1 1 auto;
+  }
+
+  .lib-actions {
+    flex: 0 0 auto;
+    margin-top: 0;
+  }
 }
 
 .lib-row-title {
@@ -435,6 +505,81 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: clamp(12px, 3vw, 28px);
+}
+
+.lib-foot-main[hidden],
+.lib-name[hidden] {
+  display: none;
+}
+
+.lib-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+
+.lib-name-label {
+  flex: 0 0 auto;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+.lib-name-input {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.lib-name-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 20px);
+  margin-left: auto;
+}
+
+.lib-name-add,
+.lib-name-cancel {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.lib-name-add {
+  opacity: 1;
+}
+
+.lib-name-cancel {
+  opacity: 0.55;
+}
+
+.lib-name-cancel:hover {
+  opacity: 1;
 }
 
 .lib-add {

@@ -9,13 +9,14 @@ import type { Library } from './lib/library';
 import { tooLong, tooLongMessage } from './lib/limits';
 import { melodyChannels } from './lib/melody';
 import { extractPeaks } from './lib/peaks';
-import { titleFromFileName } from './lib/trackTitle';
+import { cleanTitle, downloadName, titleFromFileName } from './lib/trackTitle';
 import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
 import { haptic } from './ui/dom';
 import { createKeepAlive } from './ui/keepAlive';
 import { mountLibrary } from './ui/library';
+import type { ImportOptions } from './ui/library';
 import { wireMediaSession } from './ui/mediaSession';
 import { createPlayhead } from './ui/playhead';
 import { renderFromState, trackOf, writtenPosition } from './ui/render';
@@ -189,7 +190,10 @@ const libraryView = mountLibrary({
     if (record) void loadRecord(record);
   },
   remove: (id) => void removeRecord(id),
-  import: (files) => void importFiles(files),
+  rename: (id, title) => void renameRecord(id, title),
+  download: (id) => void downloadRecord(id),
+  import: (files, options) => void importFiles(files, options),
+  open: openLibrary,
   close: closeLibrary,
   persist: async () => {
     if (library) await library.persist();
@@ -279,7 +283,46 @@ async function removeRecord(id: string): Promise<void> {
   void libraryView.refreshUsage();
 }
 
-async function importFiles(files: File[]): Promise<void> {
+async function renameRecord(id: string, raw: string): Promise<void> {
+  if (!library) return;
+  const title = cleanTitle(raw);
+  const record = store.get().tracks.find((track) => track.id === id);
+  if (!title || !record || title === record.title) return;
+  try {
+    await library.rename(id, title);
+  } catch {
+    showError('could not rename that piece');
+    return;
+  }
+  store.set({
+    tracks: store
+      .get()
+      .tracks.map((track) => (track.id === id ? Object.assign({}, track, { title }) : track)),
+  });
+}
+
+async function downloadRecord(id: string): Promise<void> {
+  const record = store.get().tracks.find((track) => track.id === id);
+  if (!library || !record) return;
+  try {
+    const blob = await library.blob(id);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = downloadName(record.title, record.fileName);
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // revoke after the click has handed the blob to the downloader
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    showError('could not download that piece');
+  }
+}
+
+async function importFiles(files: File[], options: ImportOptions = {}): Promise<void> {
   if (!library || !engine) {
     showError('library unavailable');
     return;
@@ -287,10 +330,10 @@ async function importFiles(files: File[]): Promise<void> {
   // one decode at a time: a drop while a library load runs would interleave engine.load
   if (store.get().loadingId !== null) return;
   const single = files.length === 1 ? files[0] : null;
+  const explicit = single ? cleanTitle(options.title ?? '') : null;
+  const singleTitle = explicit ?? (single ? titleFromFileName(single.name) : null);
   store.set({
-    loading: single
-      ? `reading ${titleFromFileName(single.name)}…`
-      : `reading ${files.length} files…`,
+    loading: singleTitle ? `reading ${singleTitle}…` : `reading ${files.length} files…`,
     error: null,
   });
 
@@ -306,7 +349,7 @@ async function importFiles(files: File[]): Promise<void> {
       }
       const record = await library.add(
         {
-          title: titleFromFileName(file.name),
+          title: explicit ?? titleFromFileName(file.name),
           fileName: file.name,
           mime: mimeOf(file),
           bytes: file.size,

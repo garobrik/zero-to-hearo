@@ -100,6 +100,7 @@ export interface Library {
   list(): Promise<TrackRecord[]>;
   add(rec: Omit<TrackRecord,'id'|'addedAt'|'lastPlayedAt'>, blob: Blob): Promise<TrackRecord>;
   blob(id: string): Promise<Blob>;
+  rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   touch(id: string): Promise<void>;
   usage(): Promise<{ usedBytes: number; quotaBytes: number; persisted: boolean }>;
@@ -133,7 +134,7 @@ src/ui/{mediaSession,keepAlive}.ts   os media session + the silent background ho
 src/audio/{engine,fallback,decode}.ts   decode.ts: buffer → {peaks, duration} helper
 src/lib/{format,scrub,trackTitle,peaks,library,noodle}.ts
 tests/*.test.ts                vitest (pure logic + fake-indexeddb)
-e2e/{app,screens}.spec.ts      playwright
+e2e/{app,phase5,files,visual,screens}.spec.ts   playwright
 e2e/fixtures/make-wav.ts       generates a deterministic 12 s stereo WAV
 ```
 

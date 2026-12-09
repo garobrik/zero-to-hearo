@@ -4,6 +4,7 @@ export interface Library {
   list(): Promise<TrackRecord[]>;
   add(rec: Omit<TrackRecord, 'id' | 'addedAt' | 'lastPlayedAt'>, blob: Blob): Promise<TrackRecord>;
   blob(id: string): Promise<Blob>;
+  rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   touch(id: string): Promise<void>;
   usage(): Promise<{ usedBytes: number; quotaBytes: number; persisted: boolean }>;
@@ -103,6 +104,19 @@ function createLibrary(db: IDBDatabase): Library {
     async remove(id) {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).delete(id);
+      await complete(tx);
+    },
+
+    async rename(id, title) {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const row = await getOne<TrackRow>(store, id);
+      if (!row) {
+        tx.abort();
+        throw new Error(`track not found: ${id}`);
+      }
+      row.title = title;
+      store.put(row);
       await complete(tx);
     },
 

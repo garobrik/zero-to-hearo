@@ -436,6 +436,8 @@ async function bootApp(page: Page, url = '/'): Promise<Boot> {
 async function importTone(page: Page): Promise<void> {
   await page.locator('.lib-open').click();
   await page.locator('.library input[type="file"]').setInputFiles('e2e/.tmp/tone-12s.wav');
+  await expect(page.locator('.lib-name')).toBeVisible();
+  await page.locator('.lib-name-add').click();
   await expect(page.locator('.lib-row')).toHaveCount(1);
   await expect.poll(async () => (await read(page)).duration).toBeGreaterThan(11.9);
 }

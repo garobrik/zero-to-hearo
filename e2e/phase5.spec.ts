@@ -54,6 +54,7 @@ async function boot(page: Page, url = '/'): Promise<Boot> {
 async function importFiles(page: Page, files: string[]): Promise<void> {
   await page.locator('.lib-open').click();
   await page.locator('.library input[type="file"]').setInputFiles(files);
+  if (files.length === 1) await page.locator('.lib-name-add').click();
   await expect(page.locator('.lib-row')).toHaveCount(files.length);
   await expect.poll(async () => (await read(page)).duration).toBeGreaterThan(0);
 }
@@ -313,6 +314,7 @@ test('an unsupported file shows one italic library error, adds no row and clears
     mimeType: 'audio/mpeg',
     buffer: Buffer.from('this is not audio at all'),
   });
+  await page.locator('.lib-name-add').click();
   const error = page.locator('.lib-error');
   await expect(error).toBeVisible();
   await expect(error).toHaveText("couldn't read that file — try mp3, m4a or wav");
@@ -499,6 +501,7 @@ test('a twenty-five minute decoded buffer is refused with a library error line',
   const booted = await boot(page);
   await page.locator('.lib-open').click();
   await page.locator('.library input[type="file"]').setInputFiles(TONE);
+  await page.locator('.lib-name-add').click();
   const error = page.locator('.lib-error');
   await expect(error).toBeVisible();
   await expect(error).toContainText('too long');

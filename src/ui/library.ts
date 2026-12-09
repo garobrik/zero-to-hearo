@@ -1,4 +1,5 @@
 import { formatBytes, formatTime } from '../lib/format';
+import { cleanTitle, titleFromFileName } from '../lib/trackTitle';
 import type { AppState, TrackRecord } from '../state';
 import { el } from './dom';
 import { shortMime } from './render';
@@ -8,10 +9,17 @@ export interface LibraryUsage {
   persisted: boolean;
 }
 
+export interface ImportOptions {
+  title?: string;
+}
+
 export interface LibraryActions {
   load(id: string): void;
   remove(id: string): void;
-  import(files: File[]): void;
+  rename(id: string, title: string): void;
+  download(id: string): void;
+  import(files: File[], options?: ImportOptions): void;
+  open(): void;
   close(): void;
   persist(): Promise<void>;
   usage(): Promise<LibraryUsage>;
@@ -76,11 +84,43 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     attrs: { type: 'button' },
   });
   const storage = el('p', { class: 'lib-storage' });
-  const foot = el(
-    'footer',
-    { class: 'lib-foot' },
-    el('div', { class: 'lib-foot-main' }, storage, add),
+  const footMain = el('div', { class: 'lib-foot-main' }, storage, add);
+
+  const nameLabel = el('label', {
+    class: 'lib-name-label',
+    text: 'name this piece',
+    attrs: { for: 'lib-name-input' },
+  });
+  const nameInput = el('input', {
+    class: 'lib-name-input',
+    attrs: {
+      id: 'lib-name-input',
+      type: 'text',
+      maxlength: '120',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'done',
+    },
+  });
+  const nameAdd = el('button', {
+    class: 'lib-name-add',
+    text: 'add',
+    attrs: { type: 'button' },
+  });
+  const nameCancel = el('button', {
+    class: 'lib-name-cancel',
+    text: 'cancel',
+    attrs: { type: 'button' },
+  });
+  const nameRow = el(
+    'div',
+    { class: 'lib-name', attrs: { hidden: '' } },
+    nameLabel,
+    nameInput,
+    el('div', { class: 'lib-name-actions' }, nameAdd, nameCancel),
   );
+
+  const foot = el('footer', { class: 'lib-foot' }, footMain, nameRow);
 
   const root = el(
     'section',
@@ -107,6 +147,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   let lastState: AppState | null = null;
   let wasOpen = false;
   let lastSubtitle = '';
+  let pending: File | null = null;
+  let naming = false;
 
   function clearArming(): void {
     for (const timer of arming.values()) window.clearTimeout(timer);
@@ -158,6 +200,38 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     updateSubtitle();
   }
 
+  function setNameMode(on: boolean, file: File | null): void {
+    const changed = naming !== on;
+    naming = on;
+    pending = on ? file : null;
+    footMain.hidden = on;
+    nameRow.hidden = !on;
+    if (!on || !file) return;
+    nameInput.value = titleFromFileName(file.name);
+    if (changed) nameInput.focus();
+    nameInput.select();
+  }
+
+  function beginNaming(file: File): void {
+    setNameMode(true, file);
+  }
+
+  function cancelNaming(): void {
+    setNameMode(false, null);
+    nameInput.value = '';
+  }
+
+  function submitName(): void {
+    const titleValue = cleanTitle(nameInput.value);
+    if (!titleValue || !pending) {
+      nameInput.focus();
+      return;
+    }
+    const file = pending;
+    cancelNaming();
+    actions.import([file], { title: titleValue });
+  }
+
   function arm(record: TrackRecord, button: HTMLButtonElement): void {
     if (arming.has(record.id)) {
       clearTimeout(arming.get(record.id));
@@ -193,13 +267,85 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       meta,
     );
     load.addEventListener('click', () => actions.load(record.id));
+
+    const renameInput = el('input', {
+      class: 'lib-rename-input',
+      attrs: {
+        type: 'text',
+        'aria-label': `rename ${record.title}`,
+        maxlength: '120',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        hidden: '',
+      },
+    });
+    renameInput.value = record.title;
+    const main = el('div', { class: 'lib-main' }, load, renameInput);
+
+    const rename = el('button', {
+      class: 'lib-rename',
+      text: 'rename',
+      attrs: { type: 'button', 'aria-label': `rename ${record.title}` },
+    });
+    const download = el('button', {
+      class: 'lib-download',
+      text: 'download',
+      attrs: { type: 'button', 'aria-label': `download ${record.title}` },
+    });
     const remove = el('button', {
       class: 'lib-del',
       text: '×',
       attrs: { type: 'button', 'aria-label': `delete ${record.title}` },
     });
+
+    let restoring = false;
+
+    const finishRename = (commit: boolean): void => {
+      if (renameInput.hidden || restoring) return;
+      restoring = true;
+      const next = commit ? cleanTitle(renameInput.value) : null;
+      renameInput.hidden = true;
+      load.hidden = false;
+      rename.disabled = false;
+      if (next && next !== record.title) {
+        name.textContent = next;
+        load.setAttribute('aria-label', `load ${next}`);
+        rename.setAttribute('aria-label', `rename ${next}`);
+        renameInput.setAttribute('aria-label', `rename ${next}`);
+        actions.rename(record.id, next);
+      }
+      restoring = false;
+      rename.focus();
+    };
+
+    rename.addEventListener('click', () => {
+      renameInput.value = record.title;
+      load.hidden = true;
+      renameInput.hidden = false;
+      rename.disabled = true;
+      renameInput.focus();
+      renameInput.select();
+    });
+    renameInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finishRename(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        finishRename(false);
+      }
+    });
+    renameInput.addEventListener('blur', () => finishRename(true));
+
+    download.addEventListener('click', () => actions.download(record.id));
     remove.addEventListener('click', () => arm(record, remove));
-    return el('div', { class: 'lib-row', attrs: { 'data-id': record.id } }, load, remove);
+
+    return el(
+      'div',
+      { class: 'lib-row', attrs: { 'data-id': record.id } },
+      main,
+      el('div', { class: 'lib-actions' }, rename, download, remove),
+    );
   }
 
   // updated in place so the loading row is never rebuilt under the pointer
@@ -210,6 +356,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       const load = node.querySelector<HTMLButtonElement>('.lib-load');
       const meta = node.querySelector<HTMLElement>('.lib-row-meta');
       const remove = node.querySelector<HTMLButtonElement>('.lib-del');
+      const rename = node.querySelector<HTMLButtonElement>('.lib-rename');
+      const download = node.querySelector<HTMLButtonElement>('.lib-download');
       node.classList.toggle('is-loading', busy);
       node.setAttribute('aria-busy', String(busy));
       if (load) {
@@ -217,6 +365,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
         load.setAttribute('aria-busy', String(busy));
       }
       if (remove) remove.disabled = busy;
+      if (rename) rename.disabled = busy;
+      if (download) download.disabled = busy;
       if (meta) meta.textContent = busy ? 'reading…' : (meta.dataset.label ?? '');
     }
   }
@@ -235,6 +385,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   function render(state: AppState): void {
     lastState = state;
     root.hidden = !state.libraryOpen;
+    if (!state.libraryOpen && naming) cancelNaming();
     if (state.libraryOpen && !wasOpen) void refreshUsage();
     wasOpen = state.libraryOpen;
     errorLine.hidden = !state.error;
@@ -255,7 +406,21 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   input.addEventListener('change', () => {
     const files = Array.from(input.files ?? []);
     input.value = '';
-    if (files.length > 0) actions.import(files);
+    if (files.length === 0) return;
+    if (files.length === 1) beginNaming(files[0]!);
+    else actions.import(files);
+  });
+
+  nameAdd.addEventListener('click', submitName);
+  nameCancel.addEventListener('click', cancelNaming);
+  nameInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submitName();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelNaming();
+    }
   });
 
   let dragDepth = 0;
@@ -288,7 +453,14 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     event.preventDefault();
     const files = Array.from(event.dataTransfer?.files ?? []);
     setDragging(false);
-    if (files.length > 0) actions.import(files);
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      const alreadyOpen = lastState?.libraryOpen ?? false;
+      if (!alreadyOpen) actions.open();
+      beginNaming(files[0]!);
+    } else {
+      actions.import(files);
+    }
   });
 
   return { root, overlay, render, refreshUsage };

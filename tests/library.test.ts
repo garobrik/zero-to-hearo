@@ -102,6 +102,43 @@ describe('openLibrary', () => {
     await expect(lib.blob(added.id)).rejects.toThrow();
   });
 
+  it('renames a track without touching the blob or the timestamps', async () => {
+    const clock = vi.spyOn(Date, 'now');
+    clock.mockReturnValue(1000);
+    const lib = await openLibrary(dbName());
+    const added = await lib.add(makeTrack({ title: 'Old', fileName: 'old.wav' }), makeBlob([5, 6]));
+
+    clock.mockReturnValue(5000);
+    await lib.rename(added.id, 'New');
+
+    const row = (await lib.list())[0]!;
+    expect(row.title).toBe('New');
+    expect(row.fileName).toBe('old.wav');
+    expect(row.addedAt).toBe(1000);
+    expect(row.lastPlayedAt).toBe(1000);
+    expect(row.bytes).toBe(1234);
+    expect(Array.from(row.peaks)).toEqual(Array.from(makePeaks()));
+    expect(await bytesOf(await lib.blob(added.id))).toEqual([5, 6]);
+  });
+
+  it('persists a rename across reopen', async () => {
+    const name = dbName();
+    const first = await openLibrary(name);
+    const added = await first.add(makeTrack({ title: 'Before' }), makeBlob([1]));
+    await first.rename(added.id, 'After');
+
+    const second = await openLibrary(name);
+    expect((await second.list())[0]!.title).toBe('After');
+    expect(await bytesOf(await second.blob(added.id))).toEqual([1]);
+  });
+
+  it('rejects renaming an unknown id', async () => {
+    const lib = await openLibrary(dbName());
+    await lib.add(makeTrack(), makeBlob());
+    await expect(lib.rename('missing', 'Nope')).rejects.toThrow(/not found/);
+    expect((await lib.list())[0]!.title).toBe('Song');
+  });
+
   it('persists across two sequential opens of the same database', async () => {
     const name = dbName();
     const first = await openLibrary(name);

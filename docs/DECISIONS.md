@@ -194,7 +194,39 @@ going. The library subtitle and the header `.meta` notice say `reading <title>�
 No spinner, no shimmer, no animation: the word is the indicator, which is the only thing the
 three design laws allow.
 
-## 11. Deferred, with the seams already in place
+## 11. File management: title, fileName, rename, download
+
+Every record keeps two names. `title` is the display name and is editable; `fileName` is the
+original upload name and is never edited. The stored blob is always the user's original
+bytes, so a download is byte-identical and only the suggested filename changes.
+
+**Naming at upload.** One file picked or dropped stops at an inline naming step in the
+library footer instead of importing immediately. A filename is a poor title, and asking for
+the title at upload is cheaper than making the user repair it later; doing it in the footer
+(rather than `window.prompt`) keeps it styled, keyboard-bound and testable. Multiple files
+import immediately with derived titles — a naming queue would make bulk import a
+file-by-file chore — and every row can be renamed afterwards, which is the bulk affordance.
+A single drop opens the library so the step is visible; closing the sheet discards the
+pending file. The cleaned title is passed through the same `import(files, { title })` path
+that a future screen-recording extractor will use, rather than a second import pipeline.
+
+**Rename without a schema bump.** Rename is a read-modify-write of the existing record in
+the same object store. `title` already existed and is not indexed, so no version bump is
+needed: IndexedDB versions describe structure (stores and indexes), not values. An unknown
+id throws, the same way `blob(id)` does. `cleanTitle` trims, collapses whitespace, strips
+control characters and caps at 120 characters; an empty result is rejected and the old
+title stays. The inline input is a sibling of the row's load button, because an `<input>`
+inside a `<button>` is invalid and would fire the load action on every keystroke.
+
+**Download.** `download` reads the stored blob, creates an object URL, clicks a temporary
+`<a download="…">`, and revokes the URL afterwards. The filename is
+`downloadName(title, fileName)`: unsafe filesystem characters become `-`, dash/space runs
+collapse, the stem caps at 80 characters, and the extension comes from `fileName` (or none
+if the original had none). There is no File System Access API and no silent save on iOS —
+Safari opens the blob in Quick Look or the share sheet, where the user chooses "save to
+files". That is a platform limit, not a bug in the button.
+
+## 12. Deferred, with the seams already in place
 
 - **YouTube / Spotify import.** Client-side audio extraction is impossible: `googlevideo.com`
   sends no `ACAO` and rejects preflight, YouTube is on SABR/UMP + PO tokens, and Spotify's SDK

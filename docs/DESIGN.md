@@ -198,17 +198,29 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
 
 - Header: `library` (Fraunces 600, 26px) left; `close ×` right (Fraunces 300, 30px,
   `.55`, 44px target). Small italic subtitle: `3 pieces`.
-- Rows (max-width 46rem, left-aligned, `padding-block: 14px`), separated by 8px-tall
-  padding alone (`padding-block: 10px`), no rules:
-  - left: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
+- Rows (max-width 46rem, left-aligned), separated by padding alone, no rules:
+  - first line: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
   - second line: meta italic 14px `.45` — `4:07 · m4a · 6.1 MB · added 2 days ago`;
     `reading…` while that row is decoding (the row keeps its height, title goes to `1`).
     No spinner: the word is the state.
-  - right: `×` delete (Fraunces 300, 22px, `.25` → `1` on hover), 44px target.
-  - whole row is a button that loads the track and closes the sheet.
+  - title and meta are one button that loads the track and closes the sheet.
+  - actions: `rename` and `download` (Literata italic 14px `.55`, solid 1px underline,
+    44px targets) plus the `×` delete (Fraunces 300, 22px, `.25` → `1` on hover, 44px
+    target). Below 40rem the action line wraps under the title and right-aligns; from
+    40rem it sits beside the title, so the title is never squeezed at 375px.
+  - rename swaps the title/meta block for an `<input>` prefilled with the current title
+    and selected; enter or blur commits, escape restores. The input is a sibling of the
+    load button, never inside it. Rename and download are disabled only on the row being
+    decoded (`loadingId`), so the loading row cannot change or export itself mid-read.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
   `drop files anywhere`; the add button stays in the footer.
-- Footer: one row, storage on the left and `add audio files` on the right.
+- Footer, normal: one row, storage on the left and `add audio files` on the right.
+- Footer, naming: when exactly one file is picked or dropped, the footer becomes
+  `name this piece` + a text input (Fraunces 500 17px, 1px underline, prefilled with the
+  title derived from the filename and selected) + `add` and `cancel` (underlined text,
+  44px targets, `add` at full opacity and `cancel` at `.55`). Enter submits, escape
+  cancels, closing the library discards the pending file. Multiple files never queue:
+  they import immediately with derived titles and are renamed per row afterwards.
   - `add audio files` button — **content-width, not full-bleed**, aligned bottom-right
     (a full-width 3px frame is the loudest thing in the app and fights the typography).
     `border: var(--rule) solid currentColor; background:none; border-radius:0;
@@ -232,11 +244,18 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | library title | `library` |
 | library empty | `no audio yet` |
 | add | `add audio files` |
+| name label | `name this piece` |
+| name add | `add` |
+| name cancel | `cancel` |
+| row rename | `rename` |
+| row download | `download` |
 | drop | `drop to add` |
 | decoding | `reading {name}…` |
 | row loading | `reading…` |
 | error decode | `couldn't read that file — try mp3, m4a or wav` |
 | error quota | `out of space — delete a piece first` |
+| error rename | `could not rename that piece` |
+| error download | `could not download that piece` |
 | storage ok | `persistent storage granted` |
 | storage ask | `grant persistent storage` |
 | fine | `fine ×{factor}` |

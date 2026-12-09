@@ -42,6 +42,7 @@ async function openLibrary(page: Page): Promise<void> {
 async function importFiles(page: Page, files: string[]): Promise<void> {
   await openLibrary(page);
   await page.locator('.library input[type="file"]').setInputFiles(files);
+  if (files.length === 1) await page.locator('.lib-name-add').click();
   await expect(page.locator('.lib-row')).toHaveCount(files.length);
   await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(0);
   await settle(page);
@@ -132,6 +133,25 @@ test('library with three tracks', async ({ page }) => {
   await shot(page, 'library');
 });
 
+test('library naming', async ({ page }) => {
+  await boot(page);
+  await openLibrary(page);
+  await page.locator('.library input[type="file"]').setInputFiles(TONE);
+  await expect(page.locator('.lib-name')).toBeVisible();
+  await expect(page.locator('.lib-name-input')).toBeFocused();
+  await shot(page, 'library-naming');
+  await page.locator('.lib-name-cancel').click();
+});
+
+test('library rename', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [TONE, SECOND, THIRD]);
+  await page.locator('.lib-rename').first().click();
+  await expect(page.locator('.lib-rename-input').first()).toBeVisible();
+  await shot(page, 'library-rename');
+  await page.keyboard.press('Escape');
+});
+
 test('library empty', async ({ page }) => {
   await boot(page);
   await openLibrary(page);
@@ -161,7 +181,10 @@ test('loading', async ({ page }) => {
     };
   });
   await boot(page);
+  await openLibrary(page);
   await page.locator('.library input[type="file"]').setInputFiles(TONE);
+  await page.locator('.lib-name-add').click();
+  await page.locator('.lib-close').click();
   await expect(page.locator('.meta')).toHaveText(/^reading /);
   await shot(page, 'loading');
   await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(11.9);
@@ -194,6 +217,7 @@ test('error', async ({ page }) => {
     mimeType: 'audio/mpeg',
     buffer: Buffer.from('this is not audio at all'),
   });
+  await page.locator('.lib-name-add').click();
   await expect(page.locator('.lib-error')).toBeVisible();
   await shot(page, 'error');
 });
@@ -256,5 +280,14 @@ test.describe('portrait', () => {
     await expect(page.locator('.library')).toBeVisible();
     await expect(page.locator('.lib-add')).toBeVisible();
     await shot(page, 'library-portrait');
+  });
+
+  test('portrait naming', async ({ page }) => {
+    await boot(page);
+    await openLibrary(page);
+    await page.locator('.library input[type="file"]').setInputFiles(TONE);
+    await expect(page.locator('.lib-name')).toBeVisible();
+    await shot(page, 'library-naming-portrait');
+    await page.locator('.lib-name-cancel').click();
   });
 });
