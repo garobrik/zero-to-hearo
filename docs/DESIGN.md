@@ -66,7 +66,7 @@ reset `wght`). Rounded terminals are baked into the file.
 | body / meta / labels | Literata | 400 | 15–16px |
 | meta, hints (the italic voice) | Literata italic | 400 | 14–15px |
 | track title, section heads | Fraunces | 500–600 | clamp(18px, 5vh, 26px) |
-| transport numerals (`−5s`) | Fraunces | 500 | clamp(20px, 5.5vh, 32px) |
+| transport numerals (`−5s`) | Fraunces | 500 | clamp(22px, 14cqh, 44px) |
 | speed options | Fraunces | 500 | clamp(16px, 4.4vh, 22px) |
 | timecodes | Fraunces italic | 400 | 15px, `font-variant-numeric: tabular-nums` |
 
@@ -82,33 +82,41 @@ amplitude envelope rather than a filled bar-graph (§6.1). It is also the app's 
 
 Decorative squiggles were tried and removed — row dividers, library row separators, an
 empty-state placeholder, and wavy text underlines all competed with the type at phone
-size. What is left: three zones separated by **whitespace only**, and plain 1px solid
-underlines where a control needs to announce itself. Do not reintroduce a wavy line.
+size. What is left: the header, transport and bottom controls separated by **whitespace
+only**, and plain 1px solid underlines where a control needs to announce itself. Do not
+reintroduce a wavy line.
 
 ## 5. Layout
 
 Root is `position:fixed; inset:0; height:100dvh; overflow:hidden` — a phone app, never a
-scrolling document. Safe-area insets applied horizontally.
+scrolling document. Safe-area insets are applied horizontally, and the header also respects
+`env(safe-area-inset-top)`.
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│ 5/12   zero to hearo                                      │  row 1
-│        Nocturne in E-flat, Op. 9 No. 2    4:37 · m4a  library → │
-│        speed   ×0.5   ×0.75   ×1.0                        │
-│                                                          │
-│ 5/12            −5s        ▶        +5s                   │  row 2
-│                                                          │
-│ 2/12   0:42.3  ─────────waveform────────  4:37            │  row 3
-└──────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+│ Nocturne in E-flat, Op. 9 No. 2             library →      │  row 1  auto
+│                                                            │
+│             −5s            ▶            +5s                │  row 2  1fr
+│                                                            │
+│                                  ×0.5  ×0.75  ×1.0         │  row 3  auto
+│ 0:42.3  ─────────── waveform ───────────  4:37             │  row 4  auto
+└────────────────────────────────────────────────────────────┘
 ```
 
-`grid-template-rows: 5fr 5fr 2fr` = exactly 5/12, 5/12, 2/12 (= 1/6) of the viewport height.
+`grid-template-rows: auto minmax(0, 1fr) auto auto` (with
+`grid-template-columns: minmax(0, 1fr)`): the header and the two bottom strips take their
+intrinsic height, and the transport grows into what remains. `row-gap:
+clamp(12px, 3.6vh, 26px)` keeps the bands apart; on short screens the gaps tighten before
+the type does. This replaced the earlier 5/12, 5/12, 2/12 fractions.
+
+Portrait is a supported layout, not a gate: the same grid renders at 390×844 and 375×667,
+with the title ellipsising and the transport thirds narrowing.
 
 Horizontal padding: `clamp(16px, 3.5vw, 44px)` plus `env(safe-area-inset-left/right)`.
 
 ## 6. Components
 
-### 6.1 Scrubber (row 3, bottom 1/6)
+### 6.1 Scrubber (row 4, bottom strip)
 
 Single baseline row, `display:flex; align-items:center; gap:14px`:
 
@@ -140,43 +148,52 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
 
 ### 6.2 Transport (row 2)
 
-`display:flex; align-items:center; justify-content:center; gap:clamp(30px, 9vw, 110px)`.
+`display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); container-type:size`. Each
+of `−5s`, play/pause and `+5s` is a button filling exactly one third of the content width
+and the full row height, with `display:grid; place-items:center` so its label sits in the
+middle of the whole tap target. There are no gaps between the three targets.
 
 - **−5s / +5s**: `<button>` with text `−5s` / `+5s`, Fraunces 500,
-  `clamp(20px, 5.5vh, 32px)`, `min-width:88px; min-height:88px` (invisible hit area),
-  `background:none; border:0`. On `:active` → `translateY(1px)` only; no underline. Press-and-hold after 380ms repeats every 110ms.
-- **Play/pause**: inline SVG, 3px round-cap strokes, `clamp(46px, 12vh, 76px)`.
+  `clamp(22px, 14cqh, 44px)`, `background:none; border:0`. On `:active` → `translateY(1px)`
+  only; no underline. Press-and-hold after 380ms repeats every 110ms.
+- **Play/pause**: inline SVG, 3px round-cap strokes, `clamp(46px, 32cqh, 96px)`.
   Play = open triangle; pause = two rounded bars. Same `:active` treatment.
   `aria-label` toggles `play`/`pause`.
 - Disabled (no track): `opacity:.22`, no underline.
 
 ### 6.3 Header (row 1)
 
-`display:grid; align-content:center; gap:clamp(8px, 2.2vh, 22px)`.
+`display:flex; flex-direction:column; gap:2px`, aligned to the top of the screen with
+`padding-top: calc(clamp(8px, 2.4vh, 16px) + env(safe-area-inset-top))`.
 
-- **Wordmark**: `zero to hearo`, Fraunces italic 400, 13px, `opacity:.45`,
-  lowercase, absolutely positioned at the row's top-left. Decorative only.
-- **Title line**: `flex; align-items:baseline; justify-content:space-between; gap:24px`.
-  - left: track title, Fraunces 600, single line, ellipsis.
+- **Title line**: `flex; align-items:center; justify-content:space-between; gap:24px`.
+  - left: `<button>` wrapping the track title, Fraunces 500,
+    `clamp(18px, 5vh, 26px)`, single line, ellipsis. Clicking it opens the library.
   - right: `<button>` `library →` — Literata italic 400, 15px, `.55`, **solid 1px
-    underline at offset 3px**,
-    `.5rem` left margin from the meta text it follows.
-  - middle-right: meta `4:37 · m4a · 6.1 MB` Literata italic, 14px, `.45`.
-- **Speed row**: `flex; align-items:baseline; gap:clamp(16px, 4vw, 36px)`.
-  - `speed` label: Literata italic, 15px, `.45`.
-  - three `<button role="radio">`s: `×0.5` `×0.75` `×1.0`, Fraunces 500,
-    `clamp(16px, 4.4vh, 22px)`.
-    - selected: `opacity:1`, **no underline** — opacity alone carries the state
-    - unselected: `opacity:.45`, hover `.7`, solid 1px underline on `:hover`/`:focus-visible`
-  - `role="radiogroup"` with `aria-label="playback speed"`.
+    underline at offset 3px**, with an invisible hit area around it.
+- **Meta**: Literata italic 14px, `.45`, one line. It carries transient state notices only
+  (`reading {name}…`, errors), never the track duration/format/size. Hidden when there is no
+  notice.
 
-### 6.4 Library overlay
+### 6.4 Speed bar (row 3)
+
+`display:flex; justify-content:flex-end; align-items:center`, sitting immediately above the
+scrubber. No label.
+
+- Three `<button role="radio">`s: `×0.5` `×0.75` `×1.0`, Fraunces 500,
+  `clamp(16px, 4.4vh, 22px)`, each at least 44px tall.
+- `gap: clamp(8px, 2vw, 24px)` — tight enough that six options (the next batch adds
+  `×0.33 ×0.6 ×0.9`) fit on one line at 375px wide without dropping below 15px.
+- selected: `opacity:1`, solid 1px underline; unselected: `opacity:.45`, hover `.7`.
+- `role="radiogroup"` with `aria-label="playback speed"`.
+
+### 6.5 Library overlay
 
 Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`.
 **No transition** — it appears instantly, like a navigation.
 
 - Header: `library` (Fraunces 600, 26px) left; `close ×` right (Fraunces 300, 30px,
-  `.55`, 44px target). Small italic subtitle: `3 pieces · 12.4 MB cached`.
+  `.55`, 44px target). Small italic subtitle: `3 pieces`.
 - Rows (max-width 46rem, left-aligned, `padding-block: 14px`), separated by 8px-tall
   padding alone (`padding-block: 10px`), no rules:
   - left: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
@@ -184,26 +201,19 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
   - right: `×` delete (Fraunces 300, 22px, `.25` → `1` on hover), 44px target.
   - whole row is a button that loads the track and closes the sheet.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
-  `drop files anywhere, or` + the add button.
-- Footer: `add audio files` button — **content-width, not full-bleed** (a full-width 3px frame
-  is the loudest thing in the app and fights the typography).
-  `border: var(--rule) solid currentColor; background:none; border-radius:0;
-   padding: 12px 22px; font-family: var(--font-display); font-weight:500; font-size:16px`.
-  This is the *only* boxed element in the app; it echoes the site's 3px blockquote rule.
-  Beneath it, italic 13px `.45`: `mp3 · m4a · wav · ogg · flac · opus`
-- Storage line, italic 13px `.35`: `persistent storage granted` /
-  `grant persistent storage` (a solid-1px-underlined button).
+  `drop files anywhere`; the add button stays in the footer.
+- Footer: one row, storage on the left and `add audio files` on the right.
+  - `add audio files` button — **content-width, not full-bleed**, aligned bottom-right
+    (a full-width 3px frame is the loudest thing in the app and fights the typography).
+    `border: var(--rule) solid currentColor; background:none; border-radius:0;
+     padding: 12px 22px; font-family: var(--font-display); font-weight:500; font-size:16px`.
+    This is the *only* boxed element in the app; it echoes the site's 3px blockquote rule.
+  - Storage line, italic 13px `.35`: `persistent storage granted` /
+    `grant persistent storage` (a solid-1px-underlined button). It takes the remaining width
+    and wraps at narrow portrait widths rather than pushing the button off-screen.
+  - No file-type list: the `accept` attribute and error copy carry the formats.
 - Drag-and-drop: entire window accepts `dragenter/dragover/drop`, shows a 3px solid
   inset outline frame + centred italic `drop to add` while hovering.
-
-### 6.5 Portrait gate
-
-```css
-@media (orientation: portrait) { #rotate { display: grid } }
-```
-Fixed overlay, `var(--bg)`, centred column: `rotate ↻` (Fraunces 400, 44px),
-`this app is meant to be held sideways` (Literata italic 15px, `.55`).
-Audio keeps playing behind it. Never blocks desktop (landscape always matches).
 
 ## 7. Copy deck
 
@@ -220,11 +230,9 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | decoding | `reading {name}…` |
 | error decode | `couldn't read that file — try mp3, m4a or wav` |
 | error quota | `out of space — delete a piece first` |
-| portrait | `this app is meant to be held sideways` |
 | storage ok | `persistent storage granted` |
 | storage ask | `grant persistent storage` |
 | fine | `fine ×{factor}` |
-| speed label | `speed` |
 | seconds | `s` |
 
 ## 8. Interaction feel

@@ -18,72 +18,217 @@ async function boot(page: Page, url = '/'): Promise<void> {
   await settle(page);
 }
 
+const SIZES = [
+  { width: 844, height: 390 },
+  { width: 932, height: 430 },
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+  { width: 667, height: 375 },
+  { width: 375, height: 667 },
+];
+
 test.describe('layout', () => {
-  test('the three grid rows are 5/12, 5/12 and 2/12', async ({ page }) => {
+  test('the grid rows size to content around a growing transport row', async ({ page }) => {
     await boot(page);
-    const rows = await page.evaluate(() => {
-      const app = document.querySelector<HTMLElement>('#app');
-      if (!app) throw new Error('missing app');
-      const height = app.getBoundingClientRect().height;
-      return ['header', 'transport', 'scrubber'].map((name) => {
-        const el = document.querySelector<HTMLElement>(`[data-row="${name}"]`);
-        if (!el) throw new Error(`missing row ${name}`);
-        return { name, height: el.getBoundingClientRect().height, app: height };
+
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const metrics = await page.evaluate(() => {
+        const app = document.querySelector<HTMLElement>('#app');
+        if (!app) throw new Error('missing app');
+        const style = getComputedStyle(app);
+        const rect = app.getBoundingClientRect();
+        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        const names = ['header', 'transport', 'speed', 'scrubber'];
+        return {
+          contentHeight: rect.height - padding,
+          gap: parseFloat(style.rowGap) || 0,
+          rows: names.map((name) => {
+            const row = document.querySelector<HTMLElement>(`[data-row="${name}"]`);
+            if (!row) throw new Error(`missing row ${name}`);
+            const box = row.getBoundingClientRect();
+            return { name, height: box.height, top: box.top };
+          }),
+        };
       });
-    });
 
-    const fractions = [5 / 12, 5 / 12, 2 / 12];
-    rows.forEach((row, i) => {
-      expect(Math.abs(row.height - row.app * fractions[i]!)).toBeLessThanOrEqual(2);
-    });
+      const byName = Object.fromEntries(metrics.rows.map((row) => [row.name, row]));
+      const sum =
+        metrics.rows.reduce((total, row) => total + row.height, 0) +
+        metrics.gap * (metrics.rows.length - 1);
+      expect(Math.abs(sum - metrics.contentHeight)).toBeLessThanOrEqual(2);
+      expect(metrics.gap).toBeGreaterThan(0);
+      expect(byName.header!.height).toBeLessThan(byName.transport!.height);
+      expect(byName.scrubber!.height).toBeLessThan(byName.transport!.height);
+      expect(byName.header!.top).toBeLessThan(byName.transport!.top);
+      expect(byName.transport!.top).toBeLessThan(byName.speed!.top);
+      expect(byName.speed!.top).toBeLessThan(byName.scrubber!.top);
+    }
   });
 
-  test('the document never scrolls at 844x390 or 932x430', async ({ page }) => {
-    await boot(page);
-    const first = await page.evaluate(() => ({
-      scroll: document.documentElement.scrollHeight,
-      inner: window.innerHeight,
-      body: document.body.scrollHeight,
-    }));
-    expect(first.scroll).toBeLessThanOrEqual(first.inner + 1);
-    expect(first.body).toBeLessThanOrEqual(first.inner + 1);
-
-    await page.setViewportSize({ width: 932, height: 430 });
-    await page.reload();
-    await settle(page);
-    const second = await page.evaluate(() => ({
-      scroll: document.documentElement.scrollHeight,
-      inner: window.innerHeight,
-      body: document.body.scrollHeight,
-    }));
-    expect(second.scroll).toBeLessThanOrEqual(second.inner + 1);
-    expect(second.body).toBeLessThanOrEqual(second.inner + 1);
-  });
-
-  test('every visible element is inside the viewport at 844x390', async ({ page }) => {
+  test('each transport button is a full-height third of the inner width', async ({ page }) => {
     await boot(page, '/?demo=1');
-    const outside = await page.evaluate(() => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const bad: string[] = [];
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-        if (el.getClientRects().length === 0) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) continue;
-        if (
-          rect.left < -0.5 ||
-          rect.top < -0.5 ||
-          rect.right > vw + 0.5 ||
-          rect.bottom > vh + 0.5
-        ) {
-          bad.push(
-            `${el.tagName.toLowerCase()}.${el.className} ${rect.left},${rect.top},${rect.right},${rect.bottom}`,
-          );
-        }
+
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const metrics = await page.evaluate(() => {
+        const app = document.querySelector<HTMLElement>('#app');
+        const transport = document.querySelector<HTMLElement>('[data-row="transport"]');
+        if (!app || !transport) throw new Error('missing layout');
+        const style = getComputedStyle(app);
+        const rect = app.getBoundingClientRect();
+        const innerWidth =
+          rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const contentLeft = rect.left + parseFloat(style.paddingLeft);
+        const contentRight = rect.right - parseFloat(style.paddingRight);
+        const rowBox = transport.getBoundingClientRect();
+        return {
+          innerWidth,
+          contentLeft,
+          contentRight,
+          rowHeight: rowBox.height,
+          buttons: [...transport.querySelectorAll<HTMLButtonElement>('button')].map((button) => {
+            const box = button.getBoundingClientRect();
+            const computed = getComputedStyle(button);
+            const content = button.querySelector('svg');
+            let label = content?.getBoundingClientRect() ?? null;
+            if (!label) {
+              const range = document.createRange();
+              range.selectNodeContents(button);
+              label = range.getBoundingClientRect();
+            }
+            return {
+              left: box.left,
+              right: box.right,
+              width: box.width,
+              height: box.height,
+              display: computed.display,
+              justifyItems: computed.justifyItems,
+              alignItems: computed.alignItems,
+              centreX: (box.left + box.right) / 2,
+              centreY: (box.top + box.bottom) / 2,
+              labelX: (label.left + label.right) / 2,
+              labelY: (label.top + label.bottom) / 2,
+            };
+          }),
+        };
+      });
+
+      expect(metrics.buttons).toHaveLength(3);
+      for (const button of metrics.buttons) {
+        expect(Math.abs(button.width - metrics.innerWidth / 3)).toBeLessThanOrEqual(2);
+        expect(Math.abs(button.height - metrics.rowHeight)).toBeLessThanOrEqual(2);
+        expect(button.display).toBe('grid');
+        expect(button.justifyItems).toBe('center');
+        expect(button.alignItems).toBe('center');
+        expect(Math.abs(button.labelX - button.centreX)).toBeLessThanOrEqual(4);
+        expect(Math.abs(button.labelY - button.centreY)).toBeLessThanOrEqual(4);
       }
-      return bad;
-    });
-    expect(outside).toEqual([]);
+      expect(Math.abs(metrics.buttons[0]!.left - metrics.contentLeft)).toBeLessThanOrEqual(2);
+      expect(Math.abs(metrics.buttons[2]!.right - metrics.contentRight)).toBeLessThanOrEqual(2);
+      expect(metrics.buttons[1]!.left - metrics.buttons[0]!.right).toBeLessThanOrEqual(1);
+      expect(metrics.buttons[2]!.left - metrics.buttons[1]!.right).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('the speed row can hold six labels on one line at 375px wide', async ({ page }) => {
+    await boot(page);
+    for (const size of [
+      { width: 375, height: 667 },
+      { width: 667, height: 375 },
+      { width: 844, height: 390 },
+      { width: 932, height: 430 },
+    ]) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const metrics = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.speed-bar');
+        if (!bar) throw new Error('missing speed bar');
+        const probe = document.createElement('div');
+        probe.className = 'speeds';
+        probe.style.flex = '0 0 auto';
+        const labels = ['×0.33', '×0.5', '×0.6', '×0.75', '×0.9', '×1.0'];
+        for (const label of labels) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'speed';
+          button.textContent = label;
+          probe.append(button);
+        }
+        const current = bar.querySelector<HTMLElement>('.speeds');
+        if (!current) throw new Error('missing speeds');
+        current.after(probe);
+        const probeBox = probe.getBoundingClientRect();
+        const barBox = bar.getBoundingClientRect();
+        const fontSize = parseFloat(getComputedStyle(probe.querySelector('.speed')!).fontSize);
+        probe.remove();
+        return {
+          width: probeBox.width,
+          scrollWidth: probe.scrollWidth,
+          available: barBox.width,
+          fontSize,
+        };
+      });
+      expect(metrics.width).toBeLessThanOrEqual(metrics.available + 0.5);
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.available + 1);
+      expect(metrics.fontSize).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  test('the document never scrolls at any supported size', async ({ page }) => {
+    await boot(page);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const metrics = await page.evaluate(() => ({
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        bodyWidth: document.body.scrollWidth,
+        bodyHeight: document.body.scrollHeight,
+        appWidth: document.querySelector<HTMLElement>('#app')?.scrollWidth ?? 0,
+        appHeight: document.querySelector<HTMLElement>('#app')?.scrollHeight ?? 0,
+      }));
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth + 1);
+      expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight + 1);
+      expect(metrics.bodyWidth).toBeLessThanOrEqual(metrics.innerWidth + 1);
+      expect(metrics.bodyHeight).toBeLessThanOrEqual(metrics.innerHeight + 1);
+      expect(metrics.appWidth).toBeLessThanOrEqual(metrics.innerWidth + 1);
+      expect(metrics.appHeight).toBeLessThanOrEqual(metrics.innerHeight + 1);
+    }
+  });
+
+  test('every visible element is inside the viewport at every supported size', async ({ page }) => {
+    await boot(page, '/?demo=1');
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const outside = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const bad: string[] = [];
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+          if (el.getClientRects().length === 0) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          if (
+            rect.left < -0.5 ||
+            rect.top < -0.5 ||
+            rect.right > vw + 0.5 ||
+            rect.bottom > vh + 0.5
+          ) {
+            bad.push(
+              `${el.tagName.toLowerCase()}.${el.className} ${rect.left},${rect.top},${rect.right},${rect.bottom}`,
+            );
+          }
+        }
+        return bad;
+      });
+      expect(outside, `${size.width}x${size.height}`).toEqual([]);
+    }
   });
 
   test('both families are actually loaded', async ({ page }) => {
@@ -115,13 +260,61 @@ test.describe('layout', () => {
     expect(distinct).toBeGreaterThan(1);
   });
 
-  test('?demo=1 loads the synthetic track', async ({ page }) => {
+  test('?demo=1 loads the synthetic track without header stats', async ({ page }) => {
     await boot(page, '/?demo=1');
     await expect(page.locator('.title')).toHaveText('Nocturne in E-flat, Op. 9 No. 2');
-    await expect(page.locator('.meta')).toHaveText('4:37 · m4a · 6.1 MB');
+    await expect(page.locator('.meta')).toBeHidden();
+    await expect(page.locator('.meta')).toHaveText('');
+    expect(await page.locator('body').innerText()).not.toContain('6.1 MB');
     const selected = page.locator('.speed[aria-checked="true"]');
     await expect(selected).toHaveCount(1);
     await expect(selected).toHaveText('×0.75');
     await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused');
+  });
+
+  test('the library footer is one row with the add button bottom right', async ({ page }) => {
+    await boot(page);
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 375, height: 667 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.locator('.lib-open').click();
+      await expect(page.locator('.library')).toBeVisible();
+      await expect(page.locator('.lib-note')).toHaveCount(0);
+      await expect(page.locator('.lib-add-row')).toHaveCount(0);
+      const metrics = await page.evaluate(() => {
+        const add = document.querySelector<HTMLElement>('.lib-add');
+        const storage = document.querySelector<HTMLElement>('.lib-storage');
+        const app = document.querySelector<HTMLElement>('#app');
+        if (!add || !storage || !app) throw new Error('missing library footer');
+        const addBox = add.getBoundingClientRect();
+        const storageBox = storage.getBoundingClientRect();
+        return {
+          add: { left: addBox.left, right: addBox.right, bottom: addBox.bottom },
+          storage: {
+            left: storageBox.left,
+            right: storageBox.right,
+            bottom: storageBox.bottom,
+          },
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          addBorder: getComputedStyle(add).borderTopWidth,
+          addRadius: getComputedStyle(add).borderTopLeftRadius,
+          scrollWidth: document.documentElement.scrollWidth,
+          scrollHeight: document.documentElement.scrollHeight,
+        };
+      });
+      expect(metrics.addBorder).toBe('3px');
+      expect(metrics.addRadius).toBe('0px');
+      expect(metrics.add.right).toBeLessThanOrEqual(metrics.viewportWidth);
+      expect(metrics.add.left).toBeGreaterThan(metrics.storage.left);
+      expect(Math.abs(metrics.add.bottom - metrics.storage.bottom)).toBeLessThanOrEqual(2);
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.viewportWidth + 1);
+      expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.viewportHeight + 1);
+      await page.locator('.lib-close').click();
+      await expect(page.locator('.library')).toBeHidden();
+    }
   });
 });

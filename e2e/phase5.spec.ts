@@ -211,14 +211,17 @@ test('an unsupported file shows one italic library error, adds no row and clears
   expect(booted.errors).toEqual([]);
 });
 
-test('rotating to portrait shows the gate, hides it again and redraws the canvas', async ({
-  page,
-}) => {
+test('rotating to portrait keeps the app visible and redraws the canvas', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
+  await expect(page.locator('#rotate')).toHaveCount(0);
   const canvas = page.locator('canvas.wave');
   const landscape = await canvas.evaluate((node) => (node as HTMLCanvasElement).width);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#rotate')).toBeVisible();
+  await expect(page.locator('#rotate')).toHaveCount(0);
+  await expect(page.locator('.title')).toBeVisible();
+  await expect(page.locator('.transport')).toBeVisible();
+  await expect(page.locator('.speed-bar')).toBeVisible();
+  await expect(page.locator('canvas.wave')).toBeVisible();
 
   await expect
     .poll(() => canvas.evaluate((node) => (node as HTMLCanvasElement).width))
@@ -226,7 +229,6 @@ test('rotating to portrait shows the gate, hides it again and redraws the canvas
   const portrait = await canvas.evaluate((node) => (node as HTMLCanvasElement).width);
 
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.locator('#rotate')).toBeHidden();
   await expect
     .poll(() => canvas.evaluate((node) => (node as HTMLCanvasElement).width))
     .not.toBe(portrait);
@@ -234,13 +236,14 @@ test('rotating to portrait shows the gate, hides it again and redraws the canvas
   expect(booted.errors).toEqual([]);
 });
 
-test('the portrait gate never pauses playback', async ({ page }) => {
+test('resizing to portrait never pauses playback', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
   await page.locator('.play').click();
   await expect.poll(async () => (await read(page)).playing).toBe(true);
   await page.waitForTimeout(300);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#rotate')).toBeVisible();
+  await expect(page.locator('#rotate')).toHaveCount(0);
+  await expect(page.locator('.title')).toBeVisible();
   await page.waitForTimeout(400);
   expect((await read(page)).playing).toBe(true);
   expect(await page.evaluate(() => window.__zth?.playing())).toBe(true);
@@ -420,13 +423,13 @@ test.describe('accessibility', () => {
     }
     expect(order).toEqual([
       'title-btn',
-      'speed',
-      'speed',
-      'speed',
       'lib-open',
       'skip',
       'play',
       'skip',
+      'speed',
+      'speed',
+      'speed',
       'canvas',
     ]);
     expect(booted.errors).toEqual([]);
@@ -500,11 +503,15 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the document and app never scroll at 844x390 or 932x430', async ({ page }) => {
+test('the document and app never scroll at any supported size', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
   for (const size of [
     { width: 844, height: 390 },
     { width: 932, height: 430 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+    { width: 667, height: 375 },
+    { width: 375, height: 667 },
   ]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(80);

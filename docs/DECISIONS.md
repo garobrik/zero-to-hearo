@@ -101,14 +101,27 @@ square corners), echoing the site's blockquote rule.
 Colour is read from `getComputedStyle(canvas).color` rather than hardcoded, so the canvas
 follows the theme — a hardcoded ink hex makes the waveform invisible in dark mode.
 
-## 7. Fractions, not pixels
+## 7. Intrinsic rows, not fractions
 
-`grid-template-rows: 5fr 5fr 2fr` gives exactly 5/12, 5/12, 2/12 of `100dvh` — the requested
-proportions — with no media queries and no JavaScript layout. `100dvh` (not `100vh`) so the
-mobile URL bar doesn't clip the scrubber. Safe-area insets are applied horizontally only.
+The first layout used `grid-template-rows: 5fr 5fr 2fr`, which made the header's height a
+function of the viewport even when it held two short lines, and gave the transport a fixed
+share regardless of what the scrubber needed. The grid is now
+`auto minmax(0, 1fr) auto auto` — header, growing transport, speed bar, scrubber — with
+`grid-template-columns: minmax(0, 1fr)` and a `row-gap: clamp(12px, 3.6vh, 26px)`. The
+header hugs the top (plus `env(safe-area-inset-top)`), and the transport's three buttons
+each own a full-height third of the content width.
 
-The app never scrolls. That is asserted in the e2e suite at two viewport sizes, along with
-"no element is outside the viewport", because a phone app that scrolls by 4 px looks broken.
+Height is `100dvh` (not `100vh`) so the mobile URL bar doesn't clip the scrubber; safe-area
+insets are applied horizontally and at the top. On short screens the row gaps tighten before
+any type shrinks — the iPhone 8 (667×375 landscape, 375×667 portrait) is the floor the
+layout is checked against.
+
+Portrait renders the same grid. There is no rotate gate: holding the phone upright shows a
+narrower transport band and an ellipsised title, not an overlay asking the user to turn it.
+
+The app never scrolls. That is asserted in the e2e suite at 844×390, 932×430, 390×844,
+375×667, 667×375 and 1280×800, along with "no element is outside the viewport", because a
+phone app that scrolls by 4 px looks broken.
 
 ## 8. Testing that can fail
 

@@ -120,13 +120,13 @@ export function noodlePath(seed: string, o: { width: number; height: number; hum
 ## File map
 
 ```
-index.html                     #app + #rotate only
+index.html                     #app only
 src/main.ts                    bootstrap + wiring
 src/state.ts                   store
 src/qa.ts                      window.__zth diagnostics (position, peak, rate, trackId)
 src/styles/{tokens,base,components}.css
 src/fonts/*.woff2              self-hosted variable fonts (Fraunces SOFT=100, Literata)
-src/ui/{dom,header,transport,scrubber,library,rotate}.ts
+src/ui/{dom,shell,transport,scrubber,library,playhead,waveform}.ts
 src/audio/{engine,fallback,decode}.ts   decode.ts: buffer → {peaks, duration} helper
 src/lib/{format,scrub,trackTitle,peaks,library,noodle}.ts
 tests/*.test.ts                vitest (pure logic + fake-indexeddb)
@@ -139,7 +139,7 @@ e2e/fixtures/make-wav.ts       generates a deterministic 12 s stereo WAV
 Each phase ends with `npm run check` green and one commit.
 
 **P1 — skeleton & design system.** Scaffold Vite/TS/vitest/playwright. Fonts. All three rows,
-both noodle dividers, portrait gate, empty states, disabled transport — pixel-complete but
+portrait layout, empty states, disabled transport — pixel-complete but
 inert. `noodle.ts` + `format.ts` with tests. Screenshot the empty state at 844×390.
 
 **P2 — data layer (TDD).** `scrub.ts`, `trackTitle.ts`, `peaks.ts`, `library.ts`, `state.ts`.

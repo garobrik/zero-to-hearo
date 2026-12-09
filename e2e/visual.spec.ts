@@ -182,12 +182,34 @@ test.describe('wide', () => {
   });
 });
 
+test.describe('iphone 8', () => {
+  test.use({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2 });
+
+  test('iphone8', async ({ page }) => {
+    await boot(page);
+    await importFiles(page, [TONE]);
+    await page.locator('.lib-close').click();
+    await tapAt(page, 0.38);
+    await shot(page, 'iphone8');
+  });
+});
+
 test.describe('portrait', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
   test('portrait', async ({ page }) => {
     await boot(page, '/?demo=1');
-    await expect(page.locator('#rotate')).toBeVisible();
+    await expect(page.locator('#rotate')).toHaveCount(0);
+    await expect(page.locator('.title')).toHaveText('Nocturne in E-flat, Op. 9 No. 2');
+    await expect(page.locator('.transport')).toBeVisible();
     await shot(page, 'portrait');
+  });
+
+  test('portrait library', async ({ page }) => {
+    await boot(page);
+    await importFiles(page, [TONE]);
+    await expect(page.locator('.library')).toBeVisible();
+    await expect(page.locator('.lib-add')).toBeVisible();
+    await shot(page, 'library-portrait');
   });
 });

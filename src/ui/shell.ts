@@ -52,11 +52,11 @@ export interface ShellRefs {
   title: HTMLElement;
   titleText: HTMLButtonElement;
   meta: HTMLElement;
-  emptyHint: HTMLElement;
   libOpen: HTMLButtonElement;
   speeds: HTMLButtonElement[];
   speedGroup: HTMLElement;
   transport: HTMLElement;
+  speedBar: HTMLElement;
   skipBack: HTMLButtonElement;
   play: HTMLButtonElement;
   skipFwd: HTMLButtonElement;
@@ -69,25 +69,19 @@ export interface ShellRefs {
 export const SPEEDS = [0.5, 0.75, 1] as const;
 
 export function mountShell(root: HTMLElement): ShellRefs {
-  const wordmark = el('div', { class: 'wordmark', text: 'zero to hearo' });
-
   const titleText = el('button', {
     class: 'title-btn',
     text: 'nothing loaded',
     attrs: { type: 'button' },
   });
   const title = el('h1', { class: 'title' }, titleText);
-  const meta = el('span', { class: 'meta', text: 'add audio to begin' });
+  const meta = el('span', { class: 'meta' });
   const libOpen = el('button', {
     class: 'lib-open',
     text: 'library →',
     attrs: { type: 'button', 'aria-label': 'library' },
   });
-
-  const emptyHint = el('p', {
-    class: 'empty-hint',
-    text: 'drag the line up while scrubbing to fine-tune',
-  });
+  const titleLine = el('div', { class: 'header-line' }, title, libOpen);
 
   const speeds = SPEEDS.map((value) =>
     el('button', {
@@ -106,22 +100,17 @@ export function mountShell(root: HTMLElement): ShellRefs {
     { class: 'speeds', attrs: { role: 'radiogroup', 'aria-label': 'playback speed' } },
     speeds,
   );
-  const speedRow = el(
+  const speedBar = el(
     'div',
-    { class: 'speed-row' },
-    el('span', { class: 'speed-label', text: 'speed' }),
+    { class: 'speed-bar row', attrs: { 'data-row': 'speed' } },
     speedGroup,
   );
 
   const header = el(
     'header',
     { class: 'header row', attrs: { 'data-row': 'header' } },
-    wordmark,
-    title,
+    titleLine,
     meta,
-    emptyHint,
-    speedRow,
-    libOpen,
   );
 
   const skipBack = el('button', {
@@ -176,7 +165,7 @@ export function mountShell(root: HTMLElement): ShellRefs {
     total,
   );
 
-  root.replaceChildren(header, transport, scrub);
+  root.replaceChildren(header, transport, speedBar, scrub);
 
   return {
     root,
@@ -184,11 +173,11 @@ export function mountShell(root: HTMLElement): ShellRefs {
     title,
     titleText,
     meta,
-    emptyHint,
     libOpen,
     speeds,
     speedGroup,
     transport,
+    speedBar,
     skipBack,
     play,
     skipFwd,

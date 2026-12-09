@@ -72,17 +72,11 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     text: 'add audio files',
     attrs: { type: 'button' },
   });
-  const note = el('p', {
-    class: 'lib-note',
-    text: 'mp3 · m4a · wav · ogg · flac · opus',
-  });
   const storage = el('p', { class: 'lib-storage' });
   const foot = el(
     'footer',
     { class: 'lib-foot' },
-    el('div', { class: 'lib-add-row' }, add),
-    note,
-    storage,
+    el('div', { class: 'lib-foot-main' }, storage, add),
   );
 
   const root = el(

@@ -1,4 +1,4 @@
-import { fineLabel, formatBytes, formatTime, spokenTime } from '../lib/format';
+import { fineLabel, formatTime, spokenTime } from '../lib/format';
 import type { AppState, TrackRecord } from '../state';
 import type { ShellRefs } from './shell';
 import { SPEEDS } from './shell';
@@ -70,16 +70,11 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
     refs.meta.textContent = notice;
     refs.meta.hidden = false;
     refs.meta.classList.toggle('is-error', Boolean(state.error));
-  } else if (track) {
-    refs.meta.textContent = `${formatTime(track.durationSec)} · ${shortMime(track.mime)} · ${formatBytes(track.bytes)}`;
-    refs.meta.hidden = false;
-    refs.meta.classList.remove('is-error');
   } else {
     refs.meta.textContent = '';
     refs.meta.hidden = true;
     refs.meta.classList.remove('is-error');
   }
-  refs.emptyHint.hidden = loaded || Boolean(notice);
   refs.libOpen.setAttribute('aria-expanded', String(state.libraryOpen));
 
   refs.speeds.forEach((button, i) => {
