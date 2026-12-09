@@ -34,6 +34,14 @@ describe('createStore', () => {
     expect(seen[0]!.rate).toBe(0.5);
   });
 
+  it('tracks which library row is being loaded', () => {
+    const store = createStore(initialState());
+    store.set({ loadingId: 'abc' });
+    expect(store.get().loadingId).toBe('abc');
+    store.set({ loadingId: null });
+    expect(store.get().loadingId).toBeNull();
+  });
+
   it('stops delivery after unsubscribe', () => {
     const store = createStore(initialState());
     const seen: AppState[] = [];
@@ -69,6 +77,7 @@ describe('initialState', () => {
     expect(s.position).toBe(0);
     expect(s.playing).toBe(false);
     expect(s.loading).toBeNull();
+    expect(s.loadingId).toBeNull();
     expect(s.error).toBeNull();
     expect(s.libraryOpen).toBe(false);
     expect(s.scrubbing).toBe(false);

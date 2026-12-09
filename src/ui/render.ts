@@ -67,7 +67,8 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
   refs.titleText.textContent = track?.title ?? 'nothing loaded';
   const notice = state.error ?? state.loading;
   if (notice) {
-    refs.meta.textContent = notice;
+    // only touch the live region when the words change, or it re-announces every frame
+    if (refs.meta.textContent !== notice) refs.meta.textContent = notice;
     refs.meta.hidden = false;
     refs.meta.classList.toggle('is-error', Boolean(state.error));
   } else {

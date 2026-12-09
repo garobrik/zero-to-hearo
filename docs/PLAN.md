@@ -51,8 +51,10 @@ t     += (x - lastX) * secPerPx * fine
 lastX  = x
 ```
 
-`secPerPx = clamp(duration / 1200, 0.04, 0.3)`. A ~600 px drag at `fine = 1` covers half a
-3-minute track; at `fine = 0.035` it covers ~3 s (≈5 ms/px). `maxUpPx = 0.6 * viewportHeight`.
+`secPerPx = duration / canvasWidth` — the waveform's own mapping, so at `fine = 1` one finger
+pixel is one playhead pixel (a 600 px drag covers whatever 600 px of the drawing is, at any
+track length). At `fine = 0.035` the same drag covers 35× less. `maxUpPx = 0.6 * viewportHeight`.
+Wheel deltas use the same scale.
 
 Tap (`total movement < 8 px`) = absolute jump to the tapped fraction. Drag = relative.
 
@@ -60,7 +62,7 @@ Tap (`total movement < 8 px`) = absolute jump to the tapped fraction. Drag = rel
 
 ```ts
 // src/state.ts
-export type Speed = 0.5 | 0.75 | 1;
+export type Speed = 0.33 | 0.5 | 0.6 | 0.75 | 0.9 | 1;
 export interface TrackRecord {
   id: string; title: string; fileName: string; mime: string; bytes: number;
   durationSec: number; sampleRate: number; channels: number;
@@ -70,7 +72,7 @@ export interface TrackRecord {
 export interface AppState {
   tracks: TrackRecord[]; currentId: string | null;
   position: number; playing: boolean; rate: Speed;
-  loading: string | null; error: string | null;
+  loading: string | null; loadingId: string | null; error: string | null;
   libraryOpen: boolean; scrubbing: boolean; fine: number;
 }
 export interface Store {
@@ -127,6 +129,7 @@ src/qa.ts                      window.__zth diagnostics (position, peak, rate, t
 src/styles/{tokens,base,components}.css
 src/fonts/*.woff2              self-hosted variable fonts (Fraunces SOFT=100, Literata)
 src/ui/{dom,shell,transport,scrubber,library,playhead,waveform}.ts
+src/ui/{mediaSession,keepAlive}.ts   os media session + the silent background hold
 src/audio/{engine,fallback,decode}.ts   decode.ts: buffer → {peaks, duration} helper
 src/lib/{format,scrub,trackTitle,peaks,library,noodle}.ts
 tests/*.test.ts                vitest (pure logic + fake-indexeddb)

@@ -16,7 +16,6 @@ export interface PlayheadOptions {
 export interface Playhead {
   kick(): void;
   frame(): void;
-  stop(): void;
   running(): boolean;
 }
 
@@ -48,10 +47,6 @@ export function createPlayhead(o: PlayheadOptions): Playhead {
     frame,
     kick() {
       if (handle === 0) handle = requestAnimationFrame(frame);
-    },
-    stop() {
-      if (handle !== 0) cancelAnimationFrame(handle);
-      handle = 0;
     },
     running: () => handle !== 0,
   };

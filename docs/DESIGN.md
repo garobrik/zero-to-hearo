@@ -98,7 +98,7 @@ scrolling document. Safe-area insets are applied horizontally, and the header al
 │                                                            │
 │             −5s            ▶            +5s                │  row 2  1fr
 │                                                            │
-│                                  ×0.5  ×0.75  ×1.0         │  row 3  auto
+│                    ×0.33 ×0.5 ×0.6 ×0.75 ×0.9 ×1.0        │  row 3  auto
 │ 0:42.3  ─────────── waveform ───────────  4:37             │  row 4  auto
 └────────────────────────────────────────────────────────────┘
 ```
@@ -113,6 +113,7 @@ Portrait is a supported layout, not a gate: the same grid renders at 390×844 an
 with the title ellipsising and the transport thirds narrowing.
 
 Horizontal padding: `clamp(16px, 3.5vw, 44px)` plus `env(safe-area-inset-left/right)`.
+Bottom: `env(safe-area-inset-bottom)` on `#app`, so the scrubber clears a home indicator.
 
 ## 6. Components
 
@@ -129,6 +130,9 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
 - **Canvas**: `flex:1; height:100%; touch-action:none; cursor:ew-resize`.
   Draw at devicePixelRatio. Buckets = `floor(cssWidth / 2)` (≈2px per bucket), each
   min/max taken from a precomputed 2048-bucket peak array (resampled, not re-analysed).
+- **Gesture scale**: `secPerPx = duration / canvasWidth`. At rest the playhead moves 1:1
+  with the finger; the vertical exponential fine-tune slows that ratio, and wheel deltas
+  use the same px→seconds mapping.
 - **Waveform rendering**: one closed path — upper envelope left→right, lower envelope
   right→left — `stroke:currentColor; fill:none; stroke-width:1.5; stroke-linecap:round`.
   Add a deterministic ±0.75px vertical wobble per bucket (seeded by bucket index) so the
@@ -180,10 +184,10 @@ middle of the whole tap target. There are no gaps between the three targets.
 `display:flex; justify-content:flex-end; align-items:center`, sitting immediately above the
 scrubber. No label.
 
-- Three `<button role="radio">`s: `×0.5` `×0.75` `×1.0`, Fraunces 500,
+- Six `<button role="radio">`s: `×0.33` `×0.5` `×0.6` `×0.75` `×0.9` `×1.0`, Fraunces 500,
   `clamp(16px, 4.4vh, 22px)`, each at least 44px tall.
-- `gap: clamp(8px, 2vw, 24px)` — tight enough that six options (the next batch adds
-  `×0.33 ×0.6 ×0.9`) fit on one line at 375px wide without dropping below 15px.
+- `gap: clamp(8px, 2vw, 24px)` — tight enough that all six fit on one line at 375px wide
+  without dropping below 15px.
 - selected: `opacity:1`, solid 1px underline; unselected: `opacity:.45`, hover `.7`.
 - `role="radiogroup"` with `aria-label="playback speed"`.
 
@@ -197,7 +201,9 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
 - Rows (max-width 46rem, left-aligned, `padding-block: 14px`), separated by 8px-tall
   padding alone (`padding-block: 10px`), no rules:
   - left: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
-  - second line: meta italic 14px `.45` — `4:07 · m4a · 6.1 MB · added 2 days ago`
+  - second line: meta italic 14px `.45` — `4:07 · m4a · 6.1 MB · added 2 days ago`;
+    `reading…` while that row is decoding (the row keeps its height, title goes to `1`).
+    No spinner: the word is the state.
   - right: `×` delete (Fraunces 300, 22px, `.25` → `1` on hover), 44px target.
   - whole row is a button that loads the track and closes the sheet.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
@@ -228,6 +234,7 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | add | `add audio files` |
 | drop | `drop to add` |
 | decoding | `reading {name}…` |
+| row loading | `reading…` |
 | error decode | `couldn't read that file — try mp3, m4a or wav` |
 | error quota | `out of space — delete a piece first` |
 | storage ok | `persistent storage granted` |

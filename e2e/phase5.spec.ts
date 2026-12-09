@@ -62,6 +62,32 @@ async function seek(page: Page, seconds: number): Promise<void> {
   await page.evaluate((value) => window.__zthEngine?.seek(value), seconds);
 }
 
+type DelayHook = { setDecodeDelay?: (ms: number) => void };
+
+async function delayDecode(page: Page, ms: number): Promise<void> {
+  await page.evaluate((value) => {
+    (window as unknown as DelayHook).setDecodeDelay?.(value);
+  }, ms);
+}
+
+async function installDecodeDelay(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const settings = { delay: 0 };
+    (window as unknown as DelayHook).setDecodeDelay = (ms: number) => {
+      settings.delay = ms;
+    };
+    const proto = AudioContext.prototype as unknown as {
+      decodeAudioData: (...args: unknown[]) => Promise<AudioBuffer>;
+    };
+    const original = proto.decodeAudioData;
+    proto.decodeAudioData = function (this: AudioContext, ...args: unknown[]) {
+      return new Promise<AudioBuffer>((resolve) => setTimeout(resolve, settings.delay)).then(() =>
+        original.apply(this, args),
+      );
+    };
+  });
+}
+
 test('hold-to-repeat: a tap is one step and a 900 ms hold is at least three', async ({ page }) => {
   const booted = await boot(page);
   await importFiles(page, [THIRD]);
@@ -97,26 +123,28 @@ test('hold-to-repeat: a tap is one step and a 900 ms hold is at least three', as
   expect(booted.errors).toEqual([]);
 });
 
-test('[ and ] cycle speed through 0.5, 0.75 and 1.0, and the clock rate follows', async ({
-  page,
-}) => {
+test('[ and ] cycle through the six speeds, and the clock rate follows', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
   const speeds = page.locator('.speed');
+  await expect(speeds).toHaveCount(6);
   await speeds.first().click();
   await expect(speeds.first()).toHaveAttribute('aria-checked', 'true');
 
   await seek(page, 0);
   await page.locator('.play').click();
-  const halfStart = (await read(page)).position;
+  const slowStart = (await read(page)).position;
   await page.waitForTimeout(700);
-  const half = (await read(page)).position - halfStart;
+  const slow = (await read(page)).position - slowStart;
   await page.locator('.play').click();
 
+  for (const index of [1, 2, 3, 4]) {
+    await page.keyboard.press(']');
+    await expect(speeds.nth(index)).toHaveAttribute('aria-checked', 'true');
+  }
+  await expect.poll(async () => (await read(page)).rate).toBe(0.9);
   await page.keyboard.press(']');
-  await expect(speeds.nth(1)).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(async () => (await read(page)).rate).toBe(0.75);
-  await page.keyboard.press(']');
-  await expect(speeds.nth(2)).toHaveAttribute('aria-checked', 'true');
+  await expect(speeds.nth(5)).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await read(page)).rate).toBe(1);
 
   await seek(page, 0);
   await page.locator('.play').click();
@@ -127,11 +155,11 @@ test('[ and ] cycle speed through 0.5, 0.75 and 1.0, and the clock rate follows'
 
   await page.keyboard.press(']');
   await expect(speeds.first()).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(async () => (await read(page)).rate).toBe(0.5);
+  await expect.poll(async () => (await read(page)).rate).toBe(0.33);
 
-  expect(full).toBeGreaterThan(half * 1.6);
-  expect(full).toBeLessThan(half * 2.5);
-  console.log(`[rate] half=${half.toFixed(3)}s full=${full.toFixed(3)}s`);
+  expect(full).toBeGreaterThan(slow * 2.4);
+  expect(full).toBeLessThan(slow * 3.6);
+  console.log(`[rate] slow=${slow.toFixed(3)}s full=${full.toFixed(3)}s`);
   expect(booted.errors).toEqual([]);
 });
 
@@ -189,6 +217,89 @@ test('two files import at once, the first is selected and no error is shown', as
     .locator('.lib-row')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')));
   expect(await page.evaluate(() => window.__zth?.trackId())).toBe(ids[0]);
+  expect(booted.errors).toEqual([]);
+});
+
+test('a library load marks the row busy, the subtitle reads, then both clear', async ({ page }) => {
+  await installDecodeDelay(page);
+  const booted = await boot(page);
+  await importFiles(page, [TONE, SECOND]);
+  const rows = page.locator('.lib-row');
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('.lib-sub')).toHaveText('2 pieces');
+
+  const loadingRow = rows.first();
+  const otherRow = rows.nth(1);
+  const before = await loadingRow.boundingBox();
+  if (!before) throw new Error('missing loading row');
+
+  await delayDecode(page, 1600);
+  await loadingRow.locator('.lib-load').click();
+
+  await expect(loadingRow).toHaveAttribute('aria-busy', 'true');
+  await expect(loadingRow.locator('.lib-row-meta')).toHaveText('reading…');
+  await expect(page.locator('.lib-sub')).toHaveText('reading tone-12s…');
+  await expect(otherRow.locator('.lib-load')).toBeDisabled();
+  await expect(loadingRow.locator('.lib-del')).toBeDisabled();
+  await expect(loadingRow.locator('.lib-load')).toBeDisabled();
+  await expect(page.locator('.lib-add')).toBeDisabled();
+  // the close control is still the escape hatch
+  await expect(page.locator('.lib-close')).toBeEnabled();
+
+  const during = await loadingRow.boundingBox();
+  if (!during) throw new Error('missing loading row while busy');
+  expect(Math.abs(during.height - before.height)).toBeLessThanOrEqual(2);
+  expect(Math.abs(during.y - before.y)).toBeLessThanOrEqual(2);
+
+  await expect(page.locator('.library')).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+
+  await page.locator('.lib-open').click();
+  await expect(page.locator('.lib-row').first()).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.lib-row').first().locator('.lib-row-meta')).toContainText('·');
+  await expect(page.locator('.lib-sub')).toHaveText('2 pieces');
+  await expect(page.locator('.lib-add')).toBeEnabled();
+  expect(booted.errors).toEqual([]);
+});
+
+test('a boot load keeps the reading notice in the header while the sheet is closed', async ({
+  page,
+}) => {
+  await installDecodeDelay(page);
+  const booted = await boot(page);
+  await importFiles(page, [TONE]);
+  await delayDecode(page, 1600);
+  await page.reload();
+
+  await expect(page.locator('.library')).toBeHidden();
+  await expect(page.locator('.meta')).toHaveText('reading tone-12s…');
+  await expect
+    .poll(() => page.evaluate(() => window.__zth?.duration() ?? 0), {
+      timeout: 20_000,
+    })
+    .toBeGreaterThan(11.9);
+  await expect(page.locator('.meta')).toBeHidden();
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  expect(booted.errors).toEqual([]);
+});
+
+test('a second load cannot start while one is running', async ({ page }) => {
+  await installDecodeDelay(page);
+  const booted = await boot(page);
+  await importFiles(page, [TONE, SECOND]);
+  await delayDecode(page, 900);
+
+  const rows = page.locator('.lib-row');
+  await rows.first().locator('.lib-load').click();
+  await expect(rows.first()).toHaveAttribute('aria-busy', 'true');
+  const busySubtitle = await page.locator('.lib-sub').textContent();
+  // a forced click on a disabled row must not start a second load
+  await rows.nth(1).locator('.lib-load').click({ force: true });
+  await expect(page.locator('.lib-sub')).toHaveText(busySubtitle ?? '');
+  await expect(rows.first()).toHaveAttribute('aria-busy', 'true');
+
+  await expect(page.locator('.library')).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('.title')).toHaveText('tone-12s');
   expect(booted.errors).toEqual([]);
 });
 
@@ -250,10 +361,12 @@ test('resizing to portrait never pauses playback', async ({ page }) => {
   expect(booted.errors).toEqual([]);
 });
 
-test('a hidden document pauses playback', async ({ page }) => {
+test('a hidden document keeps playing', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
   await page.locator('.play').click();
   await expect.poll(async () => (await read(page)).playing).toBe(true);
+  const before = (await read(page)).position;
+
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -262,8 +375,90 @@ test('a hidden document pauses playback', async ({ page }) => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  await page.waitForTimeout(600);
+
+  const after = (await read(page)).position;
+  console.log(`[hidden] before=${before.toFixed(2)}s after=${after.toFixed(2)}s`);
+  expect((await read(page)).playing).toBe(true);
+  expect(await page.evaluate(() => window.__zth?.playing())).toBe(true);
+  expect(after).toBeGreaterThan(before + 0.3);
+  await expect(page.locator('.play')).toHaveAttribute('data-state', 'playing');
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('.time.elapsed')).not.toHaveText('0:00');
+  expect((await read(page)).playing).toBe(true);
+  expect(booted.errors).toEqual([]);
+});
+
+test('a silent keep-alive element starts and stops with playback', async ({ page }) => {
+  const booted = await boot(page, '/?fixture=1');
+  const keepAlive = page.locator('audio.keep-alive');
+  await expect(keepAlive).toHaveCount(1);
+  const shape = await keepAlive.evaluate((node) => {
+    const audio = node as HTMLAudioElement;
+    return {
+      loop: audio.loop,
+      preload: audio.preload,
+      hidden: audio.hidden,
+      controls: audio.controls,
+      paused: audio.paused,
+      src: audio.getAttribute('src') ?? '',
+    };
+  });
+  expect(shape.loop).toBe(true);
+  expect(shape.preload).toBe('auto');
+  expect(shape.hidden).toBe(true);
+  expect(shape.controls).toBe(false);
+  expect(shape.paused).toBe(true);
+  expect(shape.src).toMatch(/^blob:/);
+
+  await page.locator('.play').click();
+  await expect
+    .poll(() => keepAlive.evaluate((node) => !(node as HTMLAudioElement).paused))
+    .toBe(true);
+  await page.locator('.play').click();
+  await expect
+    .poll(() => keepAlive.evaluate((node) => (node as HTMLAudioElement).paused))
+    .toBe(true);
+  expect(booted.errors).toEqual([]);
+});
+
+test('the media session names the track and follows play/pause', async ({ page }) => {
+  const booted = await boot(page, '/?fixture=1');
+  const supported = await page.evaluate(() => 'mediaSession' in navigator);
+  test.skip(!supported, 'no Media Session in this browser');
+
+  await expect
+    .poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title ?? null))
+    .toBe('fixture · 12 s tones');
+  expect(
+    await page.evaluate(() => navigator.mediaSession.metadata?.artwork?.[0]?.src ?? ''),
+  ).toContain('icon-512.png');
+
+  await page.locator('.play').click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.mediaSession.playbackState))
+    .toBe('playing');
+  await page.locator('.play').click();
+  await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe('paused');
+  expect(booted.errors).toEqual([]);
+});
+
+test('end of track still stops the transport when the ticker is throttled', async ({ page }) => {
+  const booted = await boot(page, '/?fixture=1');
+  // the worklet's 250 ms update callback is the second end trigger, timer throttling or not
+  await page.evaluate(() => window.__zthEngine?.seek(11.6));
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing, { timeout: 5_000 }).toBe(false);
   await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused');
+  expect((await read(page)).position).toBeGreaterThanOrEqual(11.9);
   expect(booted.errors).toEqual([]);
 });
 
@@ -410,7 +605,7 @@ test.describe('accessibility', () => {
     const booted = await boot(page, '/?fixture=1');
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     const order: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 12; i++) {
       await page.keyboard.press('Tab');
       order.push(
         await page.evaluate(() => {
@@ -427,6 +622,9 @@ test.describe('accessibility', () => {
       'skip',
       'play',
       'skip',
+      'speed',
+      'speed',
+      'speed',
       'speed',
       'speed',
       'speed',
@@ -459,7 +657,7 @@ test.describe('accessibility', () => {
     const booted = await boot(page, '/?fixture=1');
     await expect(page.locator('.speeds')).toHaveAttribute('role', 'radiogroup');
     await expect(page.locator('.speeds')).toHaveAttribute('aria-label', 'playback speed');
-    await expect(page.locator('.speed[role="radio"]')).toHaveCount(3);
+    await expect(page.locator('.speed[role="radio"]')).toHaveCount(6);
     await expect(page.locator('.speed[aria-checked="true"]')).toHaveCount(1);
     expect(booted.errors).toEqual([]);
   });

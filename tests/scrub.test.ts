@@ -5,7 +5,7 @@ import type { ScrubOpts } from '../src/lib/scrub';
 function opts(over: Partial<ScrubOpts> = {}): ScrubOpts {
   return {
     duration: 180,
-    secPerPx: secPerPxFor(180),
+    secPerPx: secPerPxFor(180, 1200),
     maxUpPx: 200,
     floorRatio: 0.035,
     ...over,
@@ -36,19 +36,44 @@ describe('fineFactor', () => {
 });
 
 describe('secPerPxFor', () => {
-  it('scales with duration', () => {
-    expect(secPerPxFor(180)).toBeCloseTo(0.15, 12);
-    expect(secPerPxFor(60)).toBeCloseTo(0.05, 12);
+  it('maps the whole duration onto the full width', () => {
+    expect(secPerPxFor(180, 1200)).toBeCloseTo(0.15, 12);
+    expect(secPerPxFor(60, 1200)).toBeCloseTo(0.05, 12);
+    expect(secPerPxFor(270, 600)).toBeCloseTo(0.45, 12);
   });
 
-  it('clamps short tracks to 0.04 s per px', () => {
-    expect(secPerPxFor(10)).toBe(0.04);
-    expect(secPerPxFor(48)).toBe(0.04);
+  it('moves 20 px worth of a 4:30 track over 20 px of finger travel', () => {
+    const width = 600;
+    const secPerPx = secPerPxFor(270, width);
+    expect(20 * secPerPx).toBeCloseTo((20 / width) * 270, 10);
+    expect((20 * secPerPx) / secPerPx).toBeCloseTo(20, 10);
   });
 
-  it('clamps long tracks to 0.3 s per px', () => {
-    expect(secPerPxFor(3600)).toBe(0.3);
-    expect(secPerPxFor(360)).toBe(0.3);
+  it('is 1:1 for any duration and width: seconds / secPerPx equals finger px', () => {
+    const cases: [number, number][] = [
+      [12, 320],
+      [180, 600],
+      [270, 844],
+      [3600, 1200],
+    ];
+    for (const [duration, width] of cases) {
+      const secPerPx = secPerPxFor(duration, width);
+      const fingerPx = 120;
+      const secondsMoved = scrubTo(beginScrub(0, 0, 0), fingerPx, 0, {
+        duration,
+        secPerPx,
+        maxUpPx: 200,
+        floorRatio: 0.035,
+      }).t;
+      expect(secondsMoved / secPerPx).toBeCloseTo(fingerPx, 9);
+      expect(secondsMoved).toBeCloseTo((fingerPx / width) * duration, 9);
+    }
+  });
+
+  it('never divides by zero on an unmeasured canvas', () => {
+    expect(secPerPxFor(180, 0)).toBe(0);
+    expect(secPerPxFor(0, 600)).toBe(0);
+    expect(secPerPxFor(Number.NaN, 600)).toBe(0);
   });
 });
 
@@ -70,6 +95,15 @@ describe('scrubTo', () => {
     const s = scrubTo(start, 100, 0, o);
     expect(s.t - start.t).toBeCloseTo(100 * o.secPerPx, 10);
     expect(s.t - start.t).toBeCloseTo(15, 9);
+  });
+
+  it('moves one playhead pixel per finger pixel at 1:1', () => {
+    const width = 600;
+    const duration = 270;
+    const o = opts({ duration, secPerPx: secPerPxFor(duration, width) });
+    const s = scrubTo(beginScrub(0, 100, 0), 220, 0, o);
+    const playheadPx = (s.t / duration) * width;
+    expect(playheadPx).toBeCloseTo(120, 9);
   });
 
   it('ignores purely vertical movement', () => {

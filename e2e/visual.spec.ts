@@ -54,6 +54,32 @@ async function tapAt(page: Page, fraction: number): Promise<void> {
   await settle(page);
 }
 
+type DelayHook = { setDecodeDelay?: (ms: number) => void };
+
+async function installDecodeDelay(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const settings = { delay: 0 };
+    (window as unknown as DelayHook).setDecodeDelay = (ms: number) => {
+      settings.delay = ms;
+    };
+    const proto = AudioContext.prototype as unknown as {
+      decodeAudioData: (...args: unknown[]) => Promise<AudioBuffer>;
+    };
+    const original = proto.decodeAudioData;
+    proto.decodeAudioData = function (this: AudioContext, ...args: unknown[]) {
+      return new Promise<AudioBuffer>((resolve) => setTimeout(resolve, settings.delay)).then(() =>
+        original.apply(this, args),
+      );
+    };
+  });
+}
+
+async function slowDecode(page: Page, ms: number): Promise<void> {
+  await page.evaluate((value) => {
+    (window as unknown as DelayHook).setDecodeDelay?.(value);
+  }, ms);
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   await settle(page);
   await page.screenshot({ path: `screenshots/${name}.png` });
@@ -141,6 +167,25 @@ test('loading', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(11.9);
 });
 
+test('loading library', async ({ page }) => {
+  await installDecodeDelay(page);
+  await boot(page);
+  await importFiles(page, [TONE, SECOND]);
+  await expect(page.locator('.lib-row')).toHaveCount(2);
+
+  await slowDecode(page, 1600);
+  await page.locator('.lib-row').first().locator('.lib-load').click();
+  await expect(page.locator('.lib-row').first()).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('.lib-sub')).toHaveText('reading tone-12s…');
+  await shot(page, 'loading-library');
+
+  await page.locator('.lib-close').click();
+  await expect(page.locator('.meta')).toHaveText('reading tone-12s…');
+  await shot(page, 'loading-header');
+
+  await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(11.9);
+});
+
 test('error', async ({ page }) => {
   await boot(page);
   await openLibrary(page);
@@ -195,7 +240,7 @@ test.describe('iphone 8', () => {
 });
 
 test.describe('portrait', () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  test.use({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 });
 
   test('portrait', async ({ page }) => {
     await boot(page, '/?demo=1');

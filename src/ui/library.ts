@@ -36,7 +36,10 @@ function addedLabel(timestamp: number): string {
 
 export function mountLibrary(actions: LibraryActions): LibraryView {
   const title = el('h2', { class: 'lib-title', text: 'library' });
-  const subtitle = el('p', { class: 'lib-sub' });
+  const subtitle = el('p', {
+    class: 'lib-sub',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
   const errorLine = el('p', {
     class: 'lib-error',
     attrs: { hidden: '', role: 'status' },
@@ -103,6 +106,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   let lastCurrent: string | null | undefined;
   let lastState: AppState | null = null;
   let wasOpen = false;
+  let lastSubtitle = '';
 
   function clearArming(): void {
     for (const timer of arming.values()) window.clearTimeout(timer);
@@ -111,8 +115,14 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
 
   function updateSubtitle(): void {
     if (!lastState) return;
-    const count = lastState.tracks.length;
-    subtitle.textContent = `${count} ${count === 1 ? 'piece' : 'pieces'}`;
+    const loading = lastState.loadingId;
+    const busy = loading ? lastState.tracks.find((track) => track.id === loading) : undefined;
+    const text = busy
+      ? `reading ${busy.title}…`
+      : `${lastState.tracks.length} ${lastState.tracks.length === 1 ? 'piece' : 'pieces'}`;
+    if (text === lastSubtitle) return;
+    lastSubtitle = text;
+    subtitle.textContent = text;
   }
 
   function updateStorage(): void {
@@ -170,9 +180,11 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   function row(record: TrackRecord, currentId: string | null): HTMLElement {
     const name = el('span', { class: 'lib-row-title', text: record.title });
     name.classList.toggle('is-current', record.id === currentId);
+    const metaText = `${formatTime(record.durationSec)} · ${shortMime(record.mime)} · ${formatBytes(record.bytes)} · ${addedLabel(record.addedAt)}`;
     const meta = el('span', {
       class: 'lib-row-meta',
-      text: `${formatTime(record.durationSec)} · ${shortMime(record.mime)} · ${formatBytes(record.bytes)} · ${addedLabel(record.addedAt)}`,
+      text: metaText,
+      attrs: { 'data-label': metaText },
     });
     const load = el(
       'button',
@@ -190,6 +202,25 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     return el('div', { class: 'lib-row', attrs: { 'data-id': record.id } }, load, remove);
   }
 
+  // updated in place so the loading row is never rebuilt under the pointer
+  function markLoading(loadingId: string | null): void {
+    for (const node of list.querySelectorAll<HTMLElement>('.lib-row')) {
+      const busy = loadingId !== null && node.dataset.id === loadingId;
+      const inert = loadingId !== null && !busy;
+      const load = node.querySelector<HTMLButtonElement>('.lib-load');
+      const meta = node.querySelector<HTMLElement>('.lib-row-meta');
+      const remove = node.querySelector<HTMLButtonElement>('.lib-del');
+      node.classList.toggle('is-loading', busy);
+      node.setAttribute('aria-busy', String(busy));
+      if (load) {
+        load.disabled = inert || busy;
+        load.setAttribute('aria-busy', String(busy));
+      }
+      if (remove) remove.disabled = busy;
+      if (meta) meta.textContent = busy ? 'reading…' : (meta.dataset.label ?? '');
+    }
+  }
+
   function rebuild(state: AppState): void {
     clearArming();
     list.replaceChildren();
@@ -198,6 +229,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       return;
     }
     for (const record of state.tracks) list.append(row(record, state.currentId));
+    markLoading(state.loadingId);
   }
 
   function render(state: AppState): void {
@@ -211,7 +243,10 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       lastTracks = state.tracks;
       lastCurrent = state.currentId;
       rebuild(state);
+    } else {
+      markLoading(state.loadingId);
     }
+    add.disabled = state.loadingId !== null;
     updateSubtitle();
   }
 

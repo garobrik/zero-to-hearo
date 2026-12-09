@@ -1,4 +1,4 @@
-export type Speed = 0.5 | 0.75 | 1;
+export type Speed = 0.33 | 0.5 | 0.6 | 0.75 | 0.9 | 1;
 
 export interface TrackRecord {
   id: string;
@@ -21,6 +21,7 @@ export interface AppState {
   playing: boolean;
   rate: Speed;
   loading: string | null;
+  loadingId: string | null;
   error: string | null;
   libraryOpen: boolean;
   scrubbing: boolean;
@@ -60,6 +61,7 @@ export function initialState(): AppState {
     playing: false,
     rate: 1,
     loading: null,
+    loadingId: null,
     error: null,
     libraryOpen: false,
     scrubbing: false,

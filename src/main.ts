@@ -14,7 +14,9 @@ import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
 import { haptic } from './ui/dom';
+import { createKeepAlive } from './ui/keepAlive';
 import { mountLibrary } from './ui/library';
+import { wireMediaSession } from './ui/mediaSession';
 import { createPlayhead } from './ui/playhead';
 import { renderFromState, trackOf, writtenPosition } from './ui/render';
 import { wireScrubber } from './ui/scrubber';
@@ -157,7 +159,7 @@ function closeLibrary(restoreFocus = true): void {
 
 function showError(message: string): void {
   window.clearTimeout(errorTimer);
-  store.set({ error: message, loading: null });
+  store.set({ error: message, loading: null, loadingId: null });
   errorTimer = window.setTimeout(() => {
     if (store.get().error === message) store.set({ error: null });
   }, 5000);
@@ -204,16 +206,29 @@ const libraryView = mountLibrary({
 });
 root.append(libraryView.root, libraryView.overlay);
 
+const keepAlive = createKeepAlive();
+const mediaSession = wireMediaSession({
+  store,
+  transport,
+  title: () => trackOf(store.get())?.title ?? null,
+  duration: () => engine?.duration() ?? 0,
+  position: () => engine?.position() ?? store.get().position,
+});
+
 store.subscribe((state) => {
   renderFromState(refs, state);
   libraryView.render(state);
+  // in the same user gesture: the silent element can only start while acting on a click
+  if (state.playing) keepAlive.start();
+  else keepAlive.stop();
+  mediaSession.sync();
 });
 renderFromState(refs, store.get());
 libraryView.render(store.get());
 
 async function loadRecord(record: TrackRecord): Promise<void> {
   if (!library || !engine) return;
-  store.set({ loading: `reading ${record.title}…`, error: null });
+  store.set({ loading: `reading ${record.title}…`, loadingId: record.id, error: null });
   try {
     const blob = await library.blob(record.id);
     const buffer = await engine.decode(await blob.arrayBuffer());
@@ -224,6 +239,7 @@ async function loadRecord(record: TrackRecord): Promise<void> {
       position: 0,
       playing: false,
       loading: null,
+      loadingId: null,
       error: null,
       scrubbing: false,
       fine: 1,
@@ -253,7 +269,6 @@ async function removeRecord(id: string): Promise<void> {
       currentId: null,
       position: 0,
       playing: false,
-      loading: null,
       scrubbing: false,
       fine: 1,
     });
@@ -269,6 +284,8 @@ async function importFiles(files: File[]): Promise<void> {
     showError('library unavailable');
     return;
   }
+  // one decode at a time: a drop while a library load runs would interleave engine.load
+  if (store.get().loadingId !== null) return;
   const single = files.length === 1 ? files[0] : null;
   store.set({
     loading: single
@@ -313,16 +330,26 @@ async function importFiles(files: File[]): Promise<void> {
   }
 
   if (added.length > 0) {
-    store.set({ tracks: [...store.get().tracks, ...added], loading: null });
+    store.set({
+      tracks: [...store.get().tracks, ...added],
+      loading: first ? `reading ${first.record.title}…` : null,
+      loadingId: first?.record.id ?? null,
+    });
   } else {
-    store.set({ loading: null });
+    store.set({ loading: null, loadingId: null });
   }
 
   if (first) {
     try {
       await engine.load(first.buffer);
       await library.touch(first.record.id);
-      store.set({ currentId: first.record.id, position: 0, playing: false, loading: null });
+      store.set({
+        currentId: first.record.id,
+        position: 0,
+        playing: false,
+        loading: null,
+        loadingId: null,
+      });
       playhead.kick();
       haptic();
     } catch {
@@ -331,6 +358,12 @@ async function importFiles(files: File[]): Promise<void> {
   }
 
   void libraryView.refreshUsage();
+}
+
+function finishPlayback(): void {
+  engine?.pause();
+  store.set({ playing: false, position: engine?.duration() ?? 0 });
+  playhead.kick();
 }
 
 async function bootFixture(): Promise<void> {
@@ -370,11 +403,7 @@ async function boot(): Promise<void> {
   try {
     engine = await createEngine();
     window.__zthEngine = engine;
-    engine.onEnd(() => {
-      engine?.pause();
-      store.set({ playing: false, position: engine?.duration() ?? 0 });
-      playhead.kick();
-    });
+    engine.onEnd(finishPlayback);
   } catch {
     showError('audio unavailable in this browser');
   }
@@ -454,13 +483,22 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+// playback continues while the tab is hidden; rAF does not, so redraw on return
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'hidden') return;
-  const state = store.get();
-  if (!state.playing) return;
-  engine?.pause();
-  store.set({ playing: false, position: engine?.position() ?? state.position });
-  playhead.stop();
+  if (document.visibilityState !== 'visible') return;
+  const total = engine?.duration() ?? 0;
+  if (engine?.isPlaying() && total > 0 && engine.position() >= total - 0.02) {
+    finishPlayback();
+    return;
+  }
+  playhead.kick();
+  mediaSession.sync();
+});
+
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  mediaSession.dispose();
+  keepAlive.dispose();
 });
 
 const observe = new ResizeObserver(() => playhead.frame());

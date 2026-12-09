@@ -20,9 +20,12 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
-export function secPerPxFor(duration: number): number {
+export function secPerPxFor(duration: number, widthPx: number): number {
+  // one playhead pixel per finger pixel: the waveform's own mapping
   const d = Number.isFinite(duration) && duration > 0 ? duration : 0;
-  return clamp(d / 1200, 0.04, 0.3);
+  const w = Number.isFinite(widthPx) && widthPx > 0 ? widthPx : 0;
+  if (d === 0 || w === 0) return 0;
+  return d / w;
 }
 
 export function fineFactor(dyUp: number, maxUpPx: number, floorRatio: number): number {

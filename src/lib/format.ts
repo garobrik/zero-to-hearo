@@ -41,6 +41,11 @@ export function fineLabel(fine: number): string {
   return `fine ×${value}`;
 }
 
+export function speedLabel(value: number): string {
+  const safe = Number.isFinite(value) && value > 0 ? value : 1;
+  return `×${Number.isInteger(safe) ? safe.toFixed(1) : String(safe)}`;
+}
+
 export function formatBytes(n: number): string {
   const safe = Number.isFinite(n) && n > 0 ? n : 0;
   const kb = 1024;

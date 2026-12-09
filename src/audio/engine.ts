@@ -25,6 +25,7 @@ export interface AudioEngine {
 const LEAD = 0.02;
 const REPORTED_LEAD = 0.1;
 const DRIFT_LIMIT = 0.35;
+const END_SLACK = 0.02;
 
 class StretchEngine implements AudioEngine {
   readonly kind = 'stretch' as const;
@@ -50,19 +51,17 @@ class StretchEngine implements AudioEngine {
     this.frame = new Float32Array(analyser.fftSize);
     gain.gain.value = 0;
     void node.setUpdateInterval(0.25, (reported) => this.guard(reported));
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', this.onHidden);
-    }
   }
-
-  private readonly onHidden = (): void => {
-    if (document.visibilityState === 'hidden' && this.clock.playing) this.pause();
-  };
 
   private guard(reported: number): void {
     if (!this.clock.playing) return;
     const now = this.ctx.currentTime;
     const position = clockNow(this.clock, now);
+    // second end trigger: setInterval is throttled in a hidden tab, worklet messages are not
+    if (this.clock.duration > 0 && position >= this.clock.duration - END_SLACK) {
+      this.finish();
+      return;
+    }
     const target = Math.min(Math.max(reported - REPORTED_LEAD, 0), this.clock.duration);
     if (Math.abs(target - position) > DRIFT_LIMIT) {
       this.clock = { ...this.clock, position: target, p0: target, t0: now };
@@ -175,9 +174,6 @@ class StretchEngine implements AudioEngine {
   dispose(): void {
     this.stopTicker();
     this.endCbs.clear();
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.onHidden);
-    }
     this.node.disconnect();
     this.gain.disconnect();
     this.analyser.disconnect();
@@ -211,7 +207,11 @@ class StretchEngine implements AudioEngine {
       return;
     }
     if (this.clock.duration <= 0) return;
-    if (this.position() < this.clock.duration - 0.02) return;
+    if (this.position() < this.clock.duration - END_SLACK) return;
+    this.finish();
+  }
+
+  private finish(): void {
     this.pause();
     for (const cb of [...this.endCbs]) cb();
   }

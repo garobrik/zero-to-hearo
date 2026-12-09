@@ -133,11 +133,12 @@ test.describe('layout', () => {
     }
   });
 
-  test('the speed row can hold six labels on one line at 375px wide', async ({ page }) => {
-    await boot(page);
+  test('the six speeds sit on one line above the scrubber at any size', async ({ page }) => {
+    await boot(page, '/?fixture=1');
     for (const size of [
       { width: 375, height: 667 },
       { width: 667, height: 375 },
+      { width: 390, height: 844 },
       { width: 844, height: 390 },
       { width: 932, height: 430 },
     ]) {
@@ -145,35 +146,35 @@ test.describe('layout', () => {
       await settle(page);
       const metrics = await page.evaluate(() => {
         const bar = document.querySelector<HTMLElement>('.speed-bar');
-        if (!bar) throw new Error('missing speed bar');
-        const probe = document.createElement('div');
-        probe.className = 'speeds';
-        probe.style.flex = '0 0 auto';
-        const labels = ['×0.33', '×0.5', '×0.6', '×0.75', '×0.9', '×1.0'];
-        for (const label of labels) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'speed';
-          button.textContent = label;
-          probe.append(button);
-        }
-        const current = bar.querySelector<HTMLElement>('.speeds');
-        if (!current) throw new Error('missing speeds');
-        current.after(probe);
-        const probeBox = probe.getBoundingClientRect();
+        const speeds = document.querySelector<HTMLElement>('.speeds');
+        const scrub = document.querySelector<HTMLElement>('[data-row="scrubber"]');
+        if (!bar || !speeds || !scrub) throw new Error('missing speed bar');
+        const buttons = [...speeds.querySelectorAll<HTMLElement>('.speed')];
+        const box = speeds.getBoundingClientRect();
         const barBox = bar.getBoundingClientRect();
-        const fontSize = parseFloat(getComputedStyle(probe.querySelector('.speed')!).fontSize);
-        probe.remove();
+        const tops = buttons.map((button) => button.getBoundingClientRect().top);
         return {
-          width: probeBox.width,
-          scrollWidth: probe.scrollWidth,
+          count: buttons.length,
+          labels: buttons.map((button) => button.textContent),
+          width: box.width,
+          scrollWidth: speeds.scrollWidth,
           available: barBox.width,
-          fontSize,
+          fontSize: parseFloat(getComputedStyle(buttons[0]!).fontSize),
+          sameLine: Math.max(...tops) - Math.min(...tops) <= 1,
+          rightGap: barBox.right - box.right,
+          aboveScrubber: box.bottom <= scrub.getBoundingClientRect().top + 1,
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
         };
       });
+      expect(metrics.count).toBe(6);
+      expect(metrics.labels).toEqual(['×0.33', '×0.5', '×0.6', '×0.75', '×0.9', '×1.0']);
       expect(metrics.width).toBeLessThanOrEqual(metrics.available + 0.5);
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.available + 1);
       expect(metrics.fontSize).toBeGreaterThanOrEqual(15);
+      expect(metrics.sameLine).toBe(true);
+      expect(metrics.rightGap).toBeLessThanOrEqual(1);
+      expect(metrics.aboveScrubber).toBe(true);
+      expect(metrics.overflow).toBeLessThanOrEqual(0);
     }
   });
 

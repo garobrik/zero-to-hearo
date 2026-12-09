@@ -338,6 +338,15 @@
   opacity: 1;
 }
 
+.lib-row.is-loading .lib-row-title {
+  opacity: 1;
+}
+
+.lib-load:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 .lib-row-meta {
   display: block;
   margin-top: 2px;
@@ -443,8 +452,12 @@
   text-align: left;
 }
 
-.lib-add:active {
+.lib-add:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.lib-add:disabled {
+  opacity: 0.55;
 }
 
 .lib-storage {

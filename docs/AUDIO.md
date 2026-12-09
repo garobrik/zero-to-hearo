@@ -118,13 +118,22 @@ Drift guard: listen to `setUpdateInterval(0.25, cb)` and if
 `|cb - 0.1 - pos()| > 0.35` snap `p0/t0` to the reported value. This catches the worklet
 falling behind on a loaded phone without fighting the sub-50 ms jitter.
 
-`ctx.currentTime` stops advancing in a suspended context (iOS background, screen lock).
-On `visibilitychange` → hidden while playing, call `pause()`; on resume, do nothing (user
-presses play). Otherwise the playhead teleports forward by however long the screen was off.
+`ctx.currentTime` keeps advancing while the tab is hidden on desktop and Android, so playback
+continues when the app is backgrounded; the playhead simply stops being redrawn (rAF is
+suspended) and is kicked once on return. iOS is the exception: WebKit suspends the context
+when Safari is backgrounded or the device is locked, and `currentTime` freezes with it. The
+silent looping `<audio>` keep-alive and the Media Session metadata (`src/ui/mediaSession.ts`)
+are the best available hold — see `docs/DECISIONS.md` §10.
+
+End of track is detected twice for the same reason: the 100 ms ticker is throttled in a hidden
+tab, so the `setUpdateInterval(0.25)` callback ends the track as well once our own clock
+reaches the duration.
 
 ## 4. Scrubbing
 
 Seeking is cheap (40 seeks in 1.2 s, no glitches): `schedule({input:t, rate, active})`.
+Horizontal sensitivity is `secPerPx = duration / canvasWidth` — the waveform's own mapping, so
+one finger pixel is one playhead pixel at rest (`docs/DECISIONS.md` §3).
 
 Scrub feedback depends on state:
 
@@ -139,8 +148,8 @@ end), and do not update `lastPlayedAt` more than once per gesture.
 
 ## 5. Rate model
 
-Rates are exactly `0.5 | 0.75 | 1.0`. Pass them straight to `schedule({rate})` — the
-worklet crossfades internally, verified: 400 ms of wall time moved the position `0.209 s`
+Rates are exactly `0.33 | 0.5 | 0.6 | 0.75 | 0.9 | 1.0`. Pass them straight to
+`schedule({rate})` — the worklet crossfades internally, verified: 400 ms of wall time moved the position `0.209 s`
 at 0.5× and `0.418 s` at 1.0× (the shortfall is the 20 ms lead + message quantisation).
 
 Keep a single code path through the stretcher at 1.0× rather than bypassing it; a

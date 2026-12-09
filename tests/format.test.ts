@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fineLabel, formatBytes, formatTime, spokenTime } from '../src/lib/format';
+import { fineLabel, formatBytes, formatTime, speedLabel, spokenTime } from '../src/lib/format';
 
 describe('formatTime', () => {
   it('formats minutes and seconds', () => {
@@ -57,6 +57,24 @@ describe('fineLabel', () => {
 
   it('never prints NaN', () => {
     expect(fineLabel(Number.NaN)).toBe('fine ×0.000');
+  });
+});
+
+describe('speedLabel', () => {
+  it('prints the six options exactly as the speed bar shows them', () => {
+    expect([0.33, 0.5, 0.6, 0.75, 0.9, 1].map(speedLabel)).toEqual([
+      '×0.33',
+      '×0.5',
+      '×0.6',
+      '×0.75',
+      '×0.9',
+      '×1.0',
+    ]);
+  });
+
+  it('never prints trailing noise for a whole number', () => {
+    expect(speedLabel(1)).toBe('×1.0');
+    expect(speedLabel(2)).toBe('×2.0');
   });
 });
 

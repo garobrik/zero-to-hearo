@@ -28,7 +28,8 @@ The library reports `inputTime`, but measurements show it leads the audible posi
 visibly jumps on pause. So the engine keeps `{position, playing, rate, t0, p0}` and derives
 the playhead from `AudioContext.currentTime`. Benefits: perfectly smooth at 60 fps (the audio
 clock is the thing making the sound), immune to rAF jitter, no smoothing hacks. `inputTime`
-is used only as a drift guard at >0.35 s.
+is used only as a drift guard at >0.35 s, and its 250 ms callback is also the background
+end-of-track trigger (§9).
 
 ## 3. Scrub gesture: relative and incremental
 
@@ -42,8 +43,15 @@ t += (x - lastX) * secPerPx * floorRatio ** (dyUp / maxUpPx)
 
 The vertical axis is exponential rather than linear because a linear ramp from 1.0 to 0.035
 spends most of its travel in the useless coarse range. At the top (≈0.6 × viewport height up)
-the sensitivity is 5 ms/px versus 150 ms/px at rest — a 30× range over ~230 px of travel,
-which is what makes sample-accurate hunting for a chord practical on a phone.
+the finger moves 35× less per pixel than at rest — a 30× range over ~230 px of travel, which
+is what makes sample-accurate hunting for a chord practical on a phone.
+
+`secPerPx = duration / canvasWidth`, the same mapping the waveform is drawn with: at rest one
+finger pixel is exactly one playhead pixel, so a 120 px drag moves the playhead 120 px on
+screen whatever the track length. The old fixed 0.04–0.3 s/px window was a guess that made a
+3-minute track move at half the speed of the drawing and a 12-second track twice as fast.
+1:1 is the only mapping a user can predict without measuring it. Wheel scrolling uses the
+same scale, so a `deltaX` of N px moves N px worth of audio.
 
 Tap (movement < 8 px) = absolute jump, because a timeline you cannot tap is surprising.
 Both behaviours coexist because the discriminator is total movement, not duration.
@@ -112,9 +120,12 @@ header hugs the top (plus `env(safe-area-inset-top)`), and the transport's three
 each own a full-height third of the content width.
 
 Height is `100dvh` (not `100vh`) so the mobile URL bar doesn't clip the scrubber; safe-area
-insets are applied horizontally and at the top. On short screens the row gaps tighten before
-any type shrinks — the iPhone 8 (667×375 landscape, 375×667 portrait) is the floor the
-layout is checked against.
+insets are applied horizontally, at the top, and at the bottom of the grid (`#app`'s
+`padding-bottom`), so the scrubber never sits under a home indicator. Six speed options were
+chosen because they fit one line above the scrubber at 375 px without dropping the type below
+15 px; the alternatives were a slider (imprecise) or two rows (a second band). On short screens
+the row gaps tighten before any type shrinks — the iPhone 8 (667×375 landscape, 375×667
+portrait) is the floor the layout is checked against.
 
 Portrait renders the same grid. There is no rotate gate: holding the phone upright shows a
 narrower transport band and an ellipsised title, not an overlay asking the user to turn it.
@@ -132,13 +143,58 @@ phone app that scrolls by 4 px looks broken.
 - E2E asserts **audio is actually flowing** (`AnalyserNode` peak > 0.02), not merely that a
   clock is ticking. A clock that ticks with no sound is exactly the bug class this app is
   prone to (see `docs/AUDIO.md` trap #1).
-- The headline gesture is asserted as a **ratio**: the same 200 px horizontal drag must move
-  the position ≥5× less when started 200 px higher. Asserting absolute values would pass even
-  if fine-tuning did nothing.
+- The headline gesture is asserted twice: as a **ratio** (the same 200 px horizontal drag must
+  move the position ≥5× less when started 200 px higher — absolute values would pass even if
+  fine-tuning did nothing) and as **pixels** (`secondsMoved / duration × canvasWidth` must
+  equal the finger's 120 px within 2 px, which is what "1:1" means).
 - Screenshots are committed and reviewed by a human (me, twice — the row layout and the
   library sheet were prototyped and corrected before implementation based on what they showed).
 
-## 9. Deferred, with the seams already in place
+## 9. Playback continues when the app is backgrounded
+
+The first version paused on `visibilitychange`, which is the safe thing to do when you own an
+element that might tear through a track while the screen is off — and the wrong thing here: you
+start a phrase, pocket the phone, and the music stops. Both pause paths (the `main.ts` listener
+and the engine's own) are gone. The audio clock keeps running; only the 60 fps redraw is
+suspended, and it is kicked once on return (`playhead.kick()`), because rAF does not run while
+hidden.
+
+- **Media session** (`src/ui/mediaSession.ts`). Publishes the track title and the app icon as
+  artwork, mirrors `playbackState`, exposes play/pause/seek ±5 s/seek-to handlers through the
+  same `Transport` the buttons call (no duplicated engine logic), and refreshes
+  `setPositionState` on play, pause, seek, rate change, and once per second while playing —
+  that second is what keeps the OS lock-screen scrubber honest.
+- **Silent keep-alive** (`src/ui/keepAlive.ts`). A one-second silent WAV in a looping, hidden
+  `<audio>` starts inside the same click that starts the engine and pauses with it. On iOS it
+  is the only thing that keeps the page's media session alive once WebKit suspends Web Audio.
+  It is inaudible, and none of its events are wired to the engine.
+- **End of track** still fires while hidden. `setInterval` is throttled to about once a minute
+  in a background tab, so the worklet's `setUpdateInterval(0.25)` callback — already the drift
+  guard — also compares our clock against the duration and ends the track there. Worklet port
+  messages are not timer-throttled. If a platform freezes the whole page, the same check runs
+  on the next resume-triggered `visibilitychange`.
+
+Honest limits: desktop and Android keep playing with the tab hidden or the screen off. iOS is
+best-effort — WebKit suspends the `AudioContext` when Safari is backgrounded or the device is
+locked, and no web API prevents that. The silent element holds the media session (lock-screen
+controls and the now-playing card survive) and can keep the page alive, but the stretcher may
+stop producing sound until the user returns. Nothing here claims more than that.
+
+## 10. Loading is a state, not a spinner
+
+A decode is ~2 s for a 4-minute file, and clicking a library row used to give nothing back but
+a header notice. `loadingId` in the store now names exactly one row: it gets `aria-busy`, its
+meta line becomes italic `reading…`, and its title goes to full opacity while everything else
+stays put (the row is measured to keep its height, so nothing jumps). Every other row's load
+button and the add button are disabled so two decodes cannot race; the loading row's delete is
+disabled too, because deleting the file being decoded is not a thing the user means. `close`
+stays available throughout — it is the escape hatch, and closing the sheet keeps the load
+going. The library subtitle and the header `.meta` notice say `reading <title>…`.
+
+No spinner, no shimmer, no animation: the word is the indicator, which is the only thing the
+three design laws allow.
+
+## 11. Deferred, with the seams already in place
 
 - **YouTube / Spotify import.** Client-side audio extraction is impossible: `googlevideo.com`
   sends no `ACAO` and rejects preflight, YouTube is on SABR/UMP + PO tokens, and Spotify's SDK

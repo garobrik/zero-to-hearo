@@ -1,3 +1,4 @@
+import { speedLabel } from '../lib/format';
 import { el } from './dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -66,7 +67,7 @@ export interface ShellRefs {
   total: HTMLElement;
 }
 
-export const SPEEDS = [0.5, 0.75, 1] as const;
+export const SPEEDS = [0.33, 0.5, 0.6, 0.75, 0.9, 1] as const;
 
 export function mountShell(root: HTMLElement): ShellRefs {
   const titleText = el('button', {
@@ -75,7 +76,7 @@ export function mountShell(root: HTMLElement): ShellRefs {
     attrs: { type: 'button' },
   });
   const title = el('h1', { class: 'title' }, titleText);
-  const meta = el('span', { class: 'meta' });
+  const meta = el('span', { class: 'meta', attrs: { role: 'status', 'aria-live': 'polite' } });
   const libOpen = el('button', {
     class: 'lib-open',
     text: 'library →',
@@ -86,7 +87,7 @@ export function mountShell(root: HTMLElement): ShellRefs {
   const speeds = SPEEDS.map((value) =>
     el('button', {
       class: 'speed',
-      text: `×${value === 1 ? '1.0' : String(value)}`,
+      text: speedLabel(value),
       attrs: {
         type: 'button',
         role: 'radio',

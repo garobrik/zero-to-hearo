@@ -144,21 +144,22 @@ test('a single tap is one 5 s step and a hold repeats', async ({ page }) => {
 test('speed radio sets the rate and keeps the position', async ({ page }) => {
   const booted = await boot(page);
   const speed = page.locator('.speed');
+  await expect(speed).toHaveCount(6);
 
   await page.evaluate(() => window.__zthEngine?.seek(3));
   await speed.first().click();
   await expect(speed.first()).toHaveAttribute('aria-checked', 'true');
   await expect(speed.last()).toHaveAttribute('aria-checked', 'false');
-  await expect.poll(async () => (await read(page)).rate).toBe(0.5);
+  await expect.poll(async () => (await read(page)).rate).toBe(0.33);
   expect(Math.abs((await read(page)).position - 3)).toBeLessThanOrEqual(0.05);
 
   await page.evaluate(() => window.__zthEngine?.seek(0));
   await page.locator('.play').click();
-  const halfStart = (await read(page)).position;
+  const slowStart = (await read(page)).position;
   await page.waitForTimeout(600);
-  const half = (await read(page)).position - halfStart;
+  const slow = (await read(page)).position - slowStart;
   await page.locator('.play').click();
-  expect(Math.abs(half - 0.3)).toBeLessThanOrEqual(0.08);
+  expect(Math.abs(slow - 0.198)).toBeLessThanOrEqual(0.08);
 
   await speed.last().click();
   await expect(speed.last()).toHaveAttribute('aria-checked', 'true');
@@ -180,8 +181,8 @@ test('arrow keys move between speed options', async ({ page }) => {
   const speed = page.locator('.speed');
   await speed.last().focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(speed.nth(1)).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(async () => (await read(page)).rate).toBe(0.75);
+  await expect(speed.nth(4)).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await read(page)).rate).toBe(0.9);
   await page.keyboard.press('End');
   await expect(speed.last()).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Home');
@@ -238,17 +239,19 @@ async function drag(
   await page.mouse.up();
 }
 
-test('coarse scrub: a 200 px horizontal drag moves at least 8 s', async ({ page }) => {
+test('coarse scrub is 1:1: 200 px of finger is 200 px of playhead', async ({ page }) => {
   const booted = await boot(page);
   await page.evaluate(() => window.__zthEngine?.seek(0));
   const box = await canvasBox(page);
   const before = (await read(page)).position;
+  const duration = (await read(page)).duration;
 
   await drag(page, box);
   const after = (await read(page)).position;
-  const delta = after - before;
-  console.log(`[scrub] coarse delta=${delta.toFixed(3)}s`);
-  expect(delta).toBeGreaterThanOrEqual(7.9);
+  const fingerPx = 200;
+  const playheadPx = ((after - before) / duration) * box.width;
+  console.log(`[scrub] finger=${fingerPx}px playhead=${playheadPx.toFixed(1)}px`);
+  expect(Math.abs(playheadPx - fingerPx)).toBeLessThanOrEqual(2);
 
   await expectClean(booted);
 });
@@ -343,7 +346,9 @@ test('paused scrubbing only moves the visual playhead until release', async ({ p
   expect(Math.abs(engineMid - 2)).toBeLessThanOrEqual(0.05);
   await expect(page.locator('.time.elapsed')).not.toHaveText('0:02');
   await page.mouse.up();
-  expect((await read(page)).position).toBeGreaterThan(5);
+  const duration = (await read(page)).duration;
+  const movedPx = (((await read(page)).position - 2) / duration) * box.width;
+  expect(Math.abs(movedPx - 100)).toBeLessThanOrEqual(2);
   await expectClean(booted);
 });
 
@@ -360,11 +365,13 @@ test('scrubbing while playing seeks the audio live', async ({ page }) => {
     await page.mouse.move(box.x + 60 + i * 20, y);
     await page.waitForTimeout(40);
   }
+  const duration = (await read(page)).duration;
+  const expected = (120 / box.width) * duration;
   const mid = (await read(page)).position;
-  expect(mid).toBeGreaterThan(2.5);
+  expect(mid).toBeGreaterThan(expected * 0.8);
   await page.mouse.up();
   const released = (await read(page)).position;
-  expect(released).toBeGreaterThan(4.5);
+  expect(released).toBeGreaterThan(expected * 0.9);
   expect((await read(page)).playing).toBe(true);
   await expect(page.locator('.play')).toHaveAttribute('data-state', 'playing');
   await expectClean(booted);
@@ -387,13 +394,28 @@ test('the slider keyboard moves one second, five with shift, and jumps home', as
   await expectClean(booted);
 });
 
-test('the wheel seeks in the same incremental model', async ({ page }) => {
+test('the wheel moves as many pixels of audio as it scrolls', async ({ page }) => {
   const booted = await boot(page);
   await page.evaluate(() => window.__zthEngine?.seek(0));
   const box = await canvasBox(page);
+  await page.evaluate(() => {
+    const probe = window as unknown as { wheelDeltaX: number };
+    probe.wheelDeltaX = 0;
+    document.querySelector<HTMLCanvasElement>('canvas.wave')?.addEventListener('wheel', (event) => {
+      probe.wheelDeltaX = event.deltaX;
+    });
+  });
+
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(100, 0);
-  expect((await read(page)).position).toBeGreaterThan(0);
+  const deltaX = await page.evaluate(
+    () => (window as unknown as { wheelDeltaX: number }).wheelDeltaX,
+  );
+  const duration = (await read(page)).duration;
+  const expected = (deltaX / box.width) * duration;
+  console.log(`[wheel] deltaX=${deltaX}px expected=${expected.toFixed(3)}s`);
+  expect(deltaX).toBeGreaterThan(0);
+  expect(Math.abs((await read(page)).position - expected)).toBeLessThanOrEqual(0.05);
   await expectClean(booted);
 });
 
