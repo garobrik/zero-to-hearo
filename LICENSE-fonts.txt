@@ -1,0 +1,5 @@
+Fraunces and Literata are licensed under the SIL Open Font License 1.1.
+Fraunces — Undercase Type (Phaedra Charles, Flavia Zimbardi).
+Literata — Type Together for Google.
+Subsets downloaded from Google Fonts; Fraunces instances are pinned to the SOFT=100 axis.
+See https://openfontlicense.org
