@@ -74,7 +74,10 @@ test('play advances the clock, pause freezes it and the icon follows', async ({ 
   const running = await read(page);
   expect(running.playing).toBe(true);
   expect(running.position - start).toBeGreaterThan(0.2);
-  expect(running.peak).toBeGreaterThan(0.02);
+  // the fixture is a sparse melody, so sample per animation frame rather than point-polling
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 4_000,
+  });
 
   await page.locator('.play').click();
   await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused');
@@ -217,13 +220,18 @@ test('the fixture boots with the stretch engine and a twelve second track', asyn
   await expectClean(booted);
 });
 
-async function canvasBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+async function canvasBox(
+  page: Page,
+): Promise<{ x: number; y: number; width: number; height: number }> {
   const box = await page.locator('canvas.wave').boundingBox();
   if (!box) throw new Error('missing waveform canvas');
   return box;
 }
 
-async function drag(page: Page, box: { x: number; y: number; width: number; height: number }): Promise<void> {
+async function drag(
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+): Promise<void> {
   await page.mouse.move(box.x + 40, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + 240, box.y + box.height / 2, { steps: 12 });
@@ -262,7 +270,9 @@ test('fine scrub: the same drag raised 200 px is at least five times finer', asy
   await page.mouse.up();
   const fine = (await read(page)).position;
   const ratio = coarse / fine;
-  console.log(`[scrub] coarse=${coarse.toFixed(3)}s fine=${fine.toFixed(3)}s ratio=${ratio.toFixed(2)}`);
+  console.log(
+    `[scrub] coarse=${coarse.toFixed(3)}s fine=${fine.toFixed(3)}s ratio=${ratio.toFixed(2)}`,
+  );
   expect(fine).toBeLessThanOrEqual(coarse / 5);
   expect(fine).toBeGreaterThan(0);
 
@@ -521,10 +531,6 @@ test('loading a row closes the sheet and the play button starts that track', asy
   await page.locator('.play').click();
   await expectClean(booted);
 });
-
-
-
-
 
 test('the track ends by pausing, parking at the duration and swapping the icon', async ({
   page,

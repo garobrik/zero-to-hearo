@@ -179,17 +179,15 @@ test('delete re-arms after three seconds instead of deleting', async ({ page }) 
 test('two files import at once, the first is selected and no error is shown', async ({ page }) => {
   const booted = await boot(page);
   await page.locator('.lib-open').click();
-  await page
-    .locator('.library input[type="file"]')
-    .setInputFiles([TONE, SECOND]);
+  await page.locator('.library input[type="file"]').setInputFiles([TONE, SECOND]);
   await expect(page.locator('.lib-row')).toHaveCount(2);
   await expect(page.locator('.lib-error')).toBeHidden();
   await expect(page.locator('.lib-row').first()).toContainText('tone-12s');
   await expect(page.locator('.title')).toHaveText('tone-12s');
   await expect.poll(async () => (await read(page)).duration).toBeGreaterThan(11.9);
-  const ids = await page.locator('.lib-row').evaluateAll((rows) =>
-    rows.map((row) => row.getAttribute('data-id')),
-  );
+  const ids = await page
+    .locator('.lib-row')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')));
   expect(await page.evaluate(() => window.__zth?.trackId())).toBe(ids[0]);
   expect(booted.errors).toEqual([]);
 });
@@ -397,8 +395,9 @@ test.describe('accessibility', () => {
     expect(unlabelled).toBe(0);
     const removed = await page.evaluate(
       () =>
-        document.querySelectorAll('button[tabindex="-1"], canvas[tabindex="-1"], input[tabindex="-1"]')
-          .length,
+        document.querySelectorAll(
+          'button[tabindex="-1"], canvas[tabindex="-1"], input[tabindex="-1"]',
+        ).length,
     );
     expect(removed).toBe(0);
     expect(booted.errors).toEqual([]);

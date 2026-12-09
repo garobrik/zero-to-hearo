@@ -150,9 +150,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       }),
     );
     if (usage.persisted) {
-      storage.append(
-        el('span', { class: 'lib-storage-note', text: 'persistent storage granted' }),
-      );
+      storage.append(el('span', { class: 'lib-storage-note', text: 'persistent storage granted' }));
       return;
     }
     const button = el('button', {

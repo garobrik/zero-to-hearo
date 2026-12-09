@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  beginScrub,
-  fineFactor,
-  isTap,
-  scrubTo,
-  secPerPxFor,
-} from '../src/lib/scrub';
+import { beginScrub, fineFactor, isTap, scrubTo, secPerPxFor } from '../src/lib/scrub';
 import type { ScrubOpts } from '../src/lib/scrub';
 
 function opts(over: Partial<ScrubOpts> = {}): ScrubOpts {

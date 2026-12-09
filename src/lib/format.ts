@@ -12,8 +12,7 @@ export function formatTime(sec: number, o: TimeOptions = {}): string {
     const m = Math.floor((whole % 3600) / 60);
     const s = whole % 60;
     const two = (n: number) => String(n).padStart(2, '0');
-    const body =
-      h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+    const body = h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
     return `${body}.${two(cs)}`;
   }
   const whole = Math.floor(safe);

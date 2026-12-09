@@ -91,14 +91,10 @@ function bucketJitter(index: number): number {
   x = Math.imul(x ^ (x >>> 16), 0x21f0aaad);
   x = Math.imul(x ^ (x >>> 15), 0x735a2d97);
   x = (x ^ (x >>> 15)) >>> 0;
-  return ((x % 2001) / 1000 - 1);
+  return (x % 2001) / 1000 - 1;
 }
 
-export function envelopePath(
-  peaks: Float32Array,
-  buckets: number,
-  o: EnvelopeOptions,
-): string {
+export function envelopePath(peaks: Float32Array, buckets: number, o: EnvelopeOptions): string {
   const width = Math.max(0, finite(o.width, 0));
   const height = Math.max(0, finite(o.height, 0));
   const count = Math.floor(finite(buckets, 0));

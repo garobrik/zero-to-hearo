@@ -118,11 +118,7 @@ export function wireScrubber(deps: ScrubberDeps): Scrubber {
       const delta = event.shiftKey ? event.deltaY : event.deltaX;
       if (delta === 0) return;
       event.preventDefault();
-      const target = clamp(
-        engine.position() + delta * secPerPxFor(duration),
-        0,
-        duration,
-      );
+      const target = clamp(engine.position() + delta * secPerPxFor(duration), 0, duration);
       engine.seek(target);
       store.set({ position: target, playing: engine.isPlaying() });
       deps.playhead.kick();

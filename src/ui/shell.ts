@@ -94,14 +94,11 @@ export function mountShell(root: HTMLElement): ShellRefs {
   });
   const title = el('h1', { class: 'title' }, titleText);
   const meta = el('span', { class: 'meta', text: 'add audio to begin' });
-  const libOpen = el(
-    'button',
-    {
-      class: 'lib-open',
-      text: 'library →',
-      attrs: { type: 'button', 'aria-label': 'library' },
-    },
-  );
+  const libOpen = el('button', {
+    class: 'lib-open',
+    text: 'library →',
+    attrs: { type: 'button', 'aria-label': 'library' },
+  });
 
   const emptyHint = el('p', {
     class: 'empty-hint',

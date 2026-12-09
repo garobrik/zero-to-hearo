@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "env": { "browser": true, "es2024": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn"
+  },
+  "rules": {
+    "no-console": "error",
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-underscore-dangle": ["error", { "allow": ["__zth", "__zthEngine", "__zthReady"] }],
+    "typescript/no-explicit-any": "error",
+    "import/no-unassigned-import": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "eslint/no-await-in-loop": "off"
+  },
+  "ignorePatterns": ["dist/**", "screenshots/**", "e2e/.tmp/**"],
+  "overrides": [
+    {
+      "files": ["tests/**/*.test.ts", "e2e/**/*.ts"],
+      "env": { "node": true },
+      "rules": { "no-console": "off" }
+    }
+  ]
+}

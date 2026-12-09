@@ -54,9 +54,7 @@ describe('squigglePath', () => {
 });
 
 describe('envelopePath', () => {
-  const peaks = Float32Array.from([
-    -0.2, 0.3, -0.8, 0.9, -0.5, 0.6, -0.1, 0.15,
-  ]);
+  const peaks = Float32Array.from([-0.2, 0.3, -0.8, 0.9, -0.5, 0.6, -0.1, 0.15]);
 
   it('is deterministic', () => {
     const o = { width: 500, height: 60 };

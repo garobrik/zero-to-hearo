@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  clockNow,
-  clockPause,
-  clockRate,
-  clockSeek,
-  clockStart,
-} from '../src/audio/clock';
+import { clockNow, clockPause, clockRate, clockSeek, clockStart } from '../src/audio/clock';
 import type { Clock } from '../src/audio/clock';
 
 function clock(overrides: Partial<Clock> = {}): Clock {

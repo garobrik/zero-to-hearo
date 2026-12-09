@@ -125,7 +125,3 @@ test.describe('layout', () => {
     await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused');
   });
 });
-
-
-
-

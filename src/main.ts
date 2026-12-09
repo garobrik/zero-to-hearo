@@ -271,7 +271,9 @@ async function importFiles(files: File[]): Promise<void> {
   }
   const single = files.length === 1 ? files[0] : null;
   store.set({
-    loading: single ? `reading ${titleFromFileName(single.name)}…` : `reading ${files.length} files…`,
+    loading: single
+      ? `reading ${titleFromFileName(single.name)}…`
+      : `reading ${files.length} files…`,
     error: null,
   });
 
@@ -302,7 +304,11 @@ async function importFiles(files: File[]): Promise<void> {
       if (!first) first = { record, buffer };
     } catch (error) {
       const quota = error instanceof DOMException && error.name === 'QuotaExceededError';
-      showError(quota ? 'out of space — delete a piece first' : "couldn't read that file — try mp3, m4a or wav");
+      showError(
+        quota
+          ? 'out of space — delete a piece first'
+          : "couldn't read that file — try mp3, m4a or wav",
+      );
     }
   }
 
