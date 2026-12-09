@@ -34,11 +34,11 @@
   text-overflow: ellipsis;
 }
 
-.meta[hidden] {
+.lib-row-meta[hidden] {
   display: none;
 }
 
-.meta {
+.lib-row-meta {
   font-family: var(--font-body);
   font-style: italic;
   font-weight: 400;
@@ -337,7 +337,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 44px;
+  height: 28px;
 }
 
 .lib-load {
@@ -548,6 +548,7 @@
   font-size: 16px;
   line-height: 1;
   text-align: left;
+  opacity: 0.8;
 }
 
 .lib-add:active:not(:disabled) {
