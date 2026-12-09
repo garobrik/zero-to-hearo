@@ -1,0 +1,265 @@
+.header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-content: center;
+  min-height: 0;
+}
+
+.wordmark {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+.title-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(18px, 5vh, 26px);
+  line-height: 1.12;
+  letter-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 26px;
+  min-width: 0;
+}
+
+.meta[hidden] {
+  display: none;
+}
+
+.meta {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+.lib-open {
+  padding: 12px 0;
+  margin: -12px 0;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+  opacity: 0.55;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.empty-hint {
+  margin: 4px 0 0;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  opacity: 0.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty-hint[hidden] {
+  display: none;
+}
+
+.speed-row {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(16px, 4vw, 36px);
+  margin-top: 14px;
+}
+
+.empty-hint:not([hidden]) + .speed-row {
+  margin-top: 8px;
+}
+
+.speed-label {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+  opacity: 0.45;
+}
+
+.speeds {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(16px, 4vw, 36px);
+}
+
+.speed {
+  padding: 12px 0;
+  margin: -12px 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(16px, 4.4vh, 22px);
+  line-height: 1.2;
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+.speed:hover {
+  opacity: 0.7;
+}
+
+.speed.is-selected {
+  opacity: 1;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.speed:disabled {
+  opacity: 0.22;
+  text-decoration: none;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(30px, 9vw, 110px);
+  min-height: 0;
+}
+
+.transport button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+  min-height: 88px;
+}
+
+.skip {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(22px, 6.2vh, 34px);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.skip:active:not(:disabled),
+.play:active:not(:disabled) {
+  transform: translateY(1px);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+
+.play svg {
+  width: clamp(46px, 12vh, 76px);
+  height: auto;
+  overflow: visible;
+}
+
+.play[data-state='paused'] .icon-pause,
+.play[data-state='playing'] .icon-play {
+  display: none;
+}
+
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.time {
+  flex: 0 0 auto;
+  min-width: 5.4ch;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+  white-space: nowrap;
+}
+
+.time.total {
+  text-align: right;
+}
+
+.scrub.is-empty .time {
+  opacity: 0.22;
+}
+
+.wave {
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.scrub.is-empty .wave {
+  cursor: default;
+}
+
+.noodle-divider {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 40px);
+  height: 12px;
+  opacity: 0.25;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.divider-1 {
+  top: 41.667%;
+}
+
+.divider-2 {
+  top: 83.333%;
+}
+
+.noodle-divider path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}

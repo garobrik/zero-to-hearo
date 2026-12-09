@@ -1,0 +1,51 @@
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-normal.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-italic.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Literata';
+  src: url('../fonts/literata-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Literata';
+  src: url('../fonts/literata-italic.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: block;
+}
+
+:root {
+  --bg: #fbf8f5;
+  --fg: #111400;
+  --rule: 3px;
+  --stroke: 2.5px;
+  --font-body: 'Literata', ui-serif, Georgia, serif;
+  --font-display: 'Fraunces', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pad-x: clamp(16px, 3.5vw, 44px);
+  --pad-left: calc(var(--pad-x) + env(safe-area-inset-left, 0px));
+  --pad-right: calc(var(--pad-x) + env(safe-area-inset-right, 0px));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #32271d;
+    --fg: #f1eae4;
+  }
+}
