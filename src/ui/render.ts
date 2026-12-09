@@ -1,27 +1,7 @@
 import { formatBytes, formatTime } from '../lib/format';
+import type { AppState, TrackRecord } from '../state';
 import type { ShellRefs } from './shell';
 import { SPEEDS } from './shell';
-
-export type Speed = (typeof SPEEDS)[number];
-
-export interface TrackView {
-  id: string;
-  title: string;
-  mime: string;
-  bytes: number;
-  durationSec: number;
-  peaks?: Float32Array;
-}
-
-export interface RenderState {
-  tracks: TrackView[];
-  currentId: string | null;
-  position: number;
-  playing: boolean;
-  rate: Speed;
-  scrubbing: boolean;
-  libraryOpen?: boolean;
-}
 
 const MIME_LABELS: Record<string, string> = {
   'audio/mp4': 'm4a',
@@ -38,7 +18,7 @@ const MIME_LABELS: Record<string, string> = {
   'audio/opus': 'opus',
 };
 
-function shortMime(mime: string): string {
+export function shortMime(mime: string): string {
   const key = mime.toLowerCase().split(';')[0]?.trim() ?? '';
   return MIME_LABELS[key] ?? key.split('/')[1] ?? 'audio';
 }
@@ -59,19 +39,38 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
-export function renderFromState(refs: ShellRefs, state: RenderState): void {
-  const track = state.tracks.find((t) => t.id === state.currentId) ?? null;
+export function trackOf(state: AppState): TrackRecord | null {
+  return state.tracks.find((t) => t.id === state.currentId) ?? null;
+}
+
+export function fineLabel(fine: number): string {
+  if (fine < 0.35) return 'fine';
+  return `×${fine.toFixed(2)}`;
+}
+
+export function renderFromState(refs: ShellRefs, state: AppState): void {
+  const track = trackOf(state);
   const loaded = track !== null;
   const duration = track?.durationSec ?? 0;
   const position = loaded ? clamp(state.position, 0, duration) : 0;
 
   refs.title.textContent = track?.title ?? 'nothing loaded';
-  refs.meta.textContent = track
-    ? `${formatTime(track.durationSec)} · ${shortMime(track.mime)} · ${formatBytes(track.bytes)}`
-    : 'add audio to begin';
-  refs.meta.hidden = !loaded;
-  refs.emptyHint.hidden = loaded;
-  refs.libOpen.setAttribute('aria-expanded', String(Boolean(state.libraryOpen)));
+  const notice = state.error ?? state.loading;
+  if (notice) {
+    refs.meta.textContent = notice;
+    refs.meta.hidden = false;
+    refs.meta.classList.toggle('is-error', Boolean(state.error));
+  } else if (track) {
+    refs.meta.textContent = `${formatTime(track.durationSec)} · ${shortMime(track.mime)} · ${formatBytes(track.bytes)}`;
+    refs.meta.hidden = false;
+    refs.meta.classList.remove('is-error');
+  } else {
+    refs.meta.textContent = '';
+    refs.meta.hidden = true;
+    refs.meta.classList.remove('is-error');
+  }
+  refs.emptyHint.hidden = loaded || Boolean(notice);
+  refs.libOpen.setAttribute('aria-expanded', String(state.libraryOpen));
 
   refs.speeds.forEach((button, i) => {
     const selected = SPEEDS[i] === state.rate;
@@ -85,10 +84,18 @@ export function renderFromState(refs: ShellRefs, state: RenderState): void {
   refs.skipFwd.disabled = !loaded;
   refs.play.dataset.state = state.playing ? 'playing' : 'paused';
   refs.play.setAttribute('aria-label', state.playing ? 'pause' : 'play');
+  refs.play.setAttribute('aria-pressed', String(state.playing));
 
   refs.scrub.classList.toggle('is-empty', !loaded);
+  refs.scrub.classList.toggle('is-scrubbing', state.scrubbing);
   refs.elapsed.textContent = formatTime(position, { centis: state.scrubbing });
-  refs.total.textContent = formatTime(duration);
+  if (state.scrubbing && state.fine < 0.999) {
+    refs.total.textContent = fineLabel(state.fine);
+    refs.total.classList.add('is-hud');
+  } else {
+    refs.total.textContent = formatTime(duration);
+    refs.total.classList.remove('is-hud');
+  }
 
   refs.canvas.setAttribute('aria-valuemin', '0');
   refs.canvas.setAttribute('aria-valuemax', String(duration));

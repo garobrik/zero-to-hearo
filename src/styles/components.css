@@ -37,11 +37,12 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .title-right {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: baseline;
   gap: 26px;
   min-width: 0;
@@ -59,6 +60,13 @@
   line-height: 1.2;
   opacity: 0.45;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.meta.is-error {
+  opacity: 1;
 }
 
 .lib-open {
@@ -219,6 +227,14 @@
 
 .scrub.is-empty .time {
   opacity: 0.22;
+}
+
+.scrub.is-scrubbing .time.elapsed {
+  opacity: 1;
+}
+
+.scrub.is-empty .wave {
+  pointer-events: none;
 }
 
 .wave {

@@ -1,10 +1,20 @@
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
-import { drawWaveform } from './ui/waveform';
-import { renderFromState } from './ui/render';
-import type { RenderState } from './ui/render';
+import { createEngine } from './audio/engine';
+import type { AudioEngine } from './audio/engine';
+import { wavBlob } from './audio/wav';
+import { openLibrary as openTrackLibrary } from './lib/library';
+import type { Library } from './lib/library';
+import { extractPeaks } from './lib/peaks';
+import { installQa } from './qa';
+import { createStore, initialState } from './state';
+import type { AppState, TrackRecord } from './state';
+import { createPlayhead } from './ui/playhead';
+import { renderFromState, trackOf } from './ui/render';
 import { mountShell } from './ui/shell';
+import type { ShellRefs } from './ui/shell';
+import { wireTransport } from './ui/transport';
 
 function mulberry32(a: number): () => number {
   return () => {
@@ -45,83 +55,107 @@ function demoPeaks(buckets = 2048): Float32Array {
       amplitude = Math.max(amplitude, phrase * note * levels[ci]![noteIndex]!);
     }
     const top = Math.min(0.98, amplitude);
-    const bottom = Math.min(
-      0.95,
-      amplitude * (0.78 + 0.12 * Math.abs(Math.sin(u * 181.3 + 0.7))),
-    );
+    const bottom = Math.min(0.95, amplitude * (0.78 + 0.12 * Math.abs(Math.sin(u * 181.3 + 0.7))));
     peaks[i * 2] = -bottom;
     peaks[i * 2 + 1] = top;
   }
   return peaks;
 }
 
-const root = document.querySelector<HTMLElement>('#app');
-if (!root) throw new Error('#app is missing');
-const refs = mountShell(root);
-
-const peaks = demoPeaks();
-const emptyState: RenderState = {
-  tracks: [],
-  currentId: null,
-  position: 0,
-  playing: false,
-  rate: 1,
-  scrubbing: false,
-  libraryOpen: false,
-};
-
-const demoState: RenderState = {
-  tracks: [
-    {
-      id: 'demo',
-      title: 'Nocturne in E-flat, Op. 9 No. 2',
-      mime: 'audio/mp4',
-      bytes: 6.1 * 1024 * 1024,
-      durationSec: 277,
-      peaks,
-    },
-  ],
-  currentId: 'demo',
-  position: 42.37,
-  playing: false,
-  rate: 0.75,
-  scrubbing: false,
-  libraryOpen: false,
-};
-
-const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
-const state = isDemo ? demoState : emptyState;
-renderFromState(refs, state);
-
-const track = state.tracks.find((t) => t.id === state.currentId) ?? null;
-const wave = {
-  peaks: track?.peaks ?? null,
-  progress: track ? state.position / track.durationSec : 0,
-  seed: track ? 'nocturne' : 'waveform',
-};
-
-function redraw(): void {
-  drawWaveform(refs.canvas, wave);
+function demoRecord(): TrackRecord {
+  const now = Date.now();
+  return {
+    id: 'demo',
+    title: 'Nocturne in E-flat, Op. 9 No. 2',
+    fileName: 'nocturne.m4a',
+    mime: 'audio/mp4',
+    bytes: Math.round(6.1 * 1024 * 1024),
+    durationSec: 277,
+    sampleRate: 44100,
+    channels: 2,
+    peaks: demoPeaks(),
+    addedAt: now,
+    lastPlayedAt: now,
+  };
 }
 
-redraw();
-window.addEventListener('resize', redraw);
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
 
-const fontLoads = Promise.all([
-  document.fonts.load('16px Fraunces'),
-  document.fonts.load('16px Literata'),
-  document.fonts.load('italic 16px Fraunces'),
-  document.fonts.load('italic 16px Literata'),
-]);
-fontLoads.then(redraw).catch(() => undefined);
+const root = document.querySelector<HTMLElement>('#app');
+if (!root) throw new Error('#app is missing');
 
-// Phase 3 audio fixture for e2e. Phase 4 replaces this block.
-async function bootAudioFixture(): Promise<void> {
-  const { createEngine } = await import('./audio/engine');
-  const { wavBlob } = await import('./audio/wav');
-  const { installQa } = await import('./qa');
+const params = new URLSearchParams(window.location.search);
+const demoMode = params.get('demo') === '1';
+const fixtureMode = params.get('fixture') === '1';
 
+const refs: ShellRefs = mountShell(root);
+const store = createStore(initialState());
+let engine: AudioEngine | null = null;
+let library: Library | null = null;
+
+const duration = (): number => trackOf(store.get())?.durationSec ?? 0;
+
+const playhead = createPlayhead({
+  refs,
+  position: () => engine?.position() ?? store.get().position,
+  duration,
+  peaks: () => trackOf(store.get())?.peaks ?? null,
+  seed: () => store.get().currentId ?? 'waveform',
+  centis: () => store.get().scrubbing,
+  active: () => store.get().playing || store.get().scrubbing,
+});
+
+store.subscribe((state) => renderFromState(refs, state));
+renderFromState(refs, store.get());
+
+function openLibrary(): void {
+  store.set({ libraryOpen: true });
+}
+
+function closeLibrary(): void {
+  store.set({ libraryOpen: false });
+}
+
+const transport = wireTransport({
+  refs,
+  store,
+  engine: () => engine,
+  playhead,
+  duration,
+  openLibrary,
+});
+
+async function loadRecord(record: TrackRecord): Promise<void> {
+  if (!library || !engine) return;
+  store.set({ loading: `reading ${record.title}…`, error: null });
+  try {
+    const blob = await library.blob(record.id);
+    const buffer = await engine.decode(await blob.arrayBuffer());
+    await engine.load(buffer);
+    await library.touch(record.id);
+    store.set({
+      currentId: record.id,
+      position: 0,
+      playing: false,
+      loading: null,
+      scrubbing: false,
+      fine: 1,
+    });
+    playhead.kick();
+  } catch {
+    store.set({
+      loading: null,
+      error: "couldn't read that file — try mp3, m4a or wav",
+    });
+  }
+}
+
+async function bootFixture(): Promise<void> {
+  if (!engine) return;
   const sampleRate = 44100;
   const frames = 12 * sampleRate;
   const left = new Float32Array(frames);
@@ -137,94 +171,145 @@ async function bootAudioFixture(): Promise<void> {
       0.16 * Math.sin(2 * Math.PI * 660 * t + 1.2) +
       0.1 * Math.sin(2 * Math.PI * 880 * t + 1.8);
   }
-
   const blob = wavBlob([left, right], sampleRate);
-  const engine = await createEngine();
   const buffer = await engine.decode(await blob.arrayBuffer());
-  const fixturePeaks = peaksOf(buffer);
+  const peaks = extractPeaks(buffer);
   await engine.load(buffer);
-
-  function peaksOf(source: AudioBuffer): Float32Array {
-    const buckets = 2048;
-    const peaks = new Float32Array(buckets * 2);
-    const step = Math.max(1, Math.floor(source.length / (buckets * 8)));
-    for (let b = 0; b < buckets; b++) {
-      const start = Math.floor((b * source.length) / buckets);
-      const end = Math.min(source.length, Math.floor(((b + 1) * source.length) / buckets));
-      let low = 0;
-      let high = 0;
-      for (let c = 0; c < source.numberOfChannels; c++) {
-        const data = source.getChannelData(c);
-        for (let i = start; i < end; i += step) {
-          const value = data[i] ?? 0;
-          if (value < low) low = value;
-          if (value > high) high = value;
-        }
-      }
-      peaks[b * 2] = low;
-      peaks[b * 2 + 1] = high;
-    }
-    return peaks;
-  }
-
-  const fixture: RenderState = {
-    tracks: [
-      {
-        id: 'fixture',
-        title: 'fixture · 12 s tones',
-        mime: 'audio/wav',
-        bytes: blob.size,
-        durationSec: engine.duration(),
-        peaks: fixturePeaks,
-      },
-    ],
-    currentId: 'fixture',
-    position: 0,
-    playing: false,
-    rate: 1,
-    scrubbing: false,
-    libraryOpen: false,
+  const now = Date.now();
+  const record: TrackRecord = {
+    id: 'fixture',
+    title: 'fixture · 12 s tones',
+    fileName: 'tone-12s.wav',
+    mime: 'audio/wav',
+    bytes: blob.size,
+    durationSec: engine.duration(),
+    sampleRate,
+    channels: 2,
+    peaks,
+    addedAt: now,
+    lastPlayedAt: now,
   };
+  store.set({ tracks: [record], currentId: record.id, position: 0, playing: false });
+  playhead.kick();
+}
 
-  const draw = (): void => renderFromState(refs, fixture);
-  draw();
-  wave.peaks = fixturePeaks;
-  wave.progress = 0;
-  redraw();
-
-  refs.play.addEventListener('click', () => {
-    if (engine.isPlaying()) engine.pause();
-    else engine.play();
-    fixture.playing = engine.isPlaying();
-    fixture.position = engine.position();
-    draw();
-  });
-
-  engine.onEnd(() => {
-    fixture.playing = false;
-    fixture.position = engine.position();
-    draw();
-  });
-
-  const setRate = engine.setRate.bind(engine);
-  engine.setRate = (value: number): void => {
-    setRate(value);
-    fixture.rate = value as RenderState['rate'];
-    draw();
-  };
-
+async function boot(): Promise<void> {
   installQa({
     engine: () => engine,
-    state: () => ({
-      trackId: fixture.currentId,
-      playing: engine.isPlaying(),
-      rate: fixture.rate,
-    }),
+    state: () => {
+      const state: AppState = store.get();
+      return { trackId: state.currentId, playing: state.playing, rate: state.rate };
+    },
   });
 
-  window.__zthEngine = engine;
+  try {
+    engine = await createEngine();
+    window.__zthEngine = engine;
+    engine.onEnd(() => {
+      engine?.pause();
+      store.set({ playing: false, position: engine?.duration() ?? 0 });
+      playhead.kick();
+    });
+  } catch {
+    store.set({ error: 'audio unavailable in this browser' });
+  }
+
+  if (fixtureMode) {
+    await bootFixture();
+    return;
+  }
+
+  if (demoMode) {
+    const record = demoRecord();
+    store.set({ tracks: [record], currentId: record.id, position: 42.37, rate: 0.75 });
+    playhead.kick();
+    return;
+  }
+
+  try {
+    library = await openTrackLibrary();
+    const tracks = await library.list();
+    store.set({ tracks });
+    const recent = tracks[0];
+    if (recent) await loadRecord(recent);
+  } catch {
+    store.set({ error: 'could not open the library' });
+  }
+  playhead.kick();
 }
 
-if (new URLSearchParams(window.location.search).get('fixture') === '1') {
-  void bootAudioFixture();
-}
+void boot();
+
+refs.title.addEventListener('click', openLibrary);
+refs.libOpen.addEventListener('click', () => {
+  if (store.get().libraryOpen) closeLibrary();
+  else openLibrary();
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || isTyping(event.target)) return;
+  const state = store.get();
+
+  if (event.key === 'Escape') {
+    if (state.libraryOpen) {
+      closeLibrary();
+      event.preventDefault();
+    }
+    return;
+  }
+  if (state.libraryOpen) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+  if (event.key === ' ') {
+    const target = event.target;
+    if (target instanceof HTMLElement && ['BUTTON', 'INPUT', 'TEXTAREA'].includes(target.tagName)) {
+      return;
+    }
+    event.preventDefault();
+    transport.toggle();
+    return;
+  }
+
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (event.target instanceof HTMLCanvasElement) return;
+    event.preventDefault();
+    transport.seekBy(event.key === 'ArrowLeft' ? -5 : 5);
+    return;
+  }
+
+  if (event.key === '[' || event.key === ']') {
+    event.preventDefault();
+    transport.cycleRate(event.key === '[' ? -1 : 1);
+    return;
+  }
+
+  if (event.key.toLowerCase() === 'l') {
+    event.preventDefault();
+    openLibrary();
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  const state = store.get();
+  if (!state.playing) return;
+  engine?.pause();
+  store.set({ playing: false, position: engine?.position() ?? state.position });
+  playhead.stop();
+});
+
+const observe = new ResizeObserver(() => playhead.frame());
+observe.observe(refs.canvas);
+window.addEventListener('orientationchange', () => playhead.frame());
+window
+  .matchMedia('(prefers-color-scheme: dark)')
+  .addEventListener('change', () => playhead.frame());
+
+void Promise.all([
+  document.fonts.load('16px Fraunces'),
+  document.fonts.load('16px Literata'),
+  document.fonts.load('italic 16px Fraunces'),
+  document.fonts.load('italic 16px Literata'),
+])
+  .then(() => playhead.frame())
+  .catch(() => undefined);

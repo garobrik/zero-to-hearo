@@ -1,5 +1,10 @@
 export type Child = Node | string | number | null | undefined | readonly Child[];
 
+export function haptic(ms = 8): void {
+  const nav = navigator as unknown as { vibrate?: (pattern: number | number[]) => boolean };
+  if (typeof nav.vibrate === 'function') nav.vibrate(ms);
+}
+
 export interface ElProps {
   class?: string;
   text?: string;
