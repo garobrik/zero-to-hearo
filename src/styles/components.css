@@ -343,6 +343,19 @@
   row-gap: 2px;
 }
 
+.lib-row-meta {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  opacity: 0.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .lib-load {
   display: flex;
   flex: 1 1 auto;
@@ -371,7 +384,7 @@
 .lib-del {
   flex: 0 0 auto;
   min-width: 44px;
-  min-height: 44px;
+  min-height: 24px;
   padding: 0 2px;
   font-family: var(--font-body);
   font-style: italic;
