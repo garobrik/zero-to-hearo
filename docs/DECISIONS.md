@@ -1,0 +1,141 @@
+# Decisions
+
+Why the app is built this way. Each entry is a fork in the road that was taken deliberately;
+`docs/PLAN.md` describes the result, this file explains the choice.
+
+## 1. Playback engine: Signalsmith Stretch, in an AudioWorklet
+
+The requirement is "slow down without changing pitch, with good fidelity". That rules out
+`playbackRate` (drops an octave) and rules out a naive resampler.
+
+| candidate | verdict |
+| --- | --- |
+| `HTMLMediaElement.preservesPitch` | good enough as a **fallback**, but the stutter/phasiness of the browser's built-in stretcher is audible at 0.5× |
+| SoundTouchJS | classic WSOLA, cheap, but warbly at 0.5× and pitch-shifting is poor |
+| Rubber Band WASM | excellent quality; GPL/LGPL, >1 MB, awkward worklet plumbing |
+| **Signalsmith Stretch 1.3.2** | **MIT, 113 KB single ESM file with WASM embedded, official AudioWorklet node, phase-vocoder with formant compensation** |
+
+It also exposes `semitones` and `formantCompensation` for free, so a pitch-shift/TAB-audio
+feature later is ~half a day rather than a new engine.
+
+Costs: the WASM heap holds a copy of the decoded track (~92 MB per 4 minutes stereo at
+48 kHz), and the node has ~120 ms of latency, which is irrelevant for this use.
+
+## 2. The engine owns the clock, not the worklet
+
+The library reports `inputTime`, but measurements show it leads the audible position by
+~0.1 s and disagrees with the value reported by `schedule()` itself — a playhead driven by it
+visibly jumps on pause. So the engine keeps `{position, playing, rate, t0, p0}` and derives
+the playhead from `AudioContext.currentTime`. Benefits: perfectly smooth at 60 fps (the audio
+clock is the thing making the sound), immune to rAF jitter, no smoothing hacks. `inputTime`
+is used only as a drift guard at >0.35 s.
+
+## 3. Scrub gesture: relative and incremental
+
+An absolute mapping (`startT + (x - startX) * scale(dy)`) has a fatal flaw: raising the finger
+mid-drag changes `scale` retroactively and the playhead **teleports**. So each `pointermove`
+applies only its own delta:
+
+```
+t += (x - lastX) * secPerPx * floorRatio ** (dyUp / maxUpPx)
+```
+
+The vertical axis is exponential rather than linear because a linear ramp from 1.0 to 0.035
+spends most of its travel in the useless coarse range. At the top (≈0.6 × viewport height up)
+the sensitivity is 5 ms/px versus 150 ms/px at rest — a 30× range over ~230 px of travel,
+which is what makes sample-accurate hunting for a chord practical on a phone.
+
+Tap (movement < 8 px) = absolute jump, because a timeline you cannot tap is surprising.
+Both behaviours coexist because the discriminator is total movement, not duration.
+
+## 4. No framework
+
+The only continuously-updating element is a canvas playhead. React would add ~45 KB, a
+re-render per frame, and a state-sync problem between the store and the audio clock, for zero
+benefit. The UI is ~1200 lines of DOM built by six small modules against one store.
+
+The store is shallow (`set(patch)` merges) and notifies synchronously. The canvas bypasses it
+entirely and reads the engine — putting 60 fps position updates through a pub/sub would be
+absurd.
+
+## 5. Storage: the original file, plus precomputed peaks
+
+IndexedDB, one object store, one record per track holding the original `Blob` and a
+`Float32Array` of 2048 min/max buckets.
+
+- **Blob, not decoded PCM.** 4× smaller, and re-decoding is ~2 s once per session. The blob is
+  also the thing the user gave us, so re-adding quality later is possible.
+- **Peaks persisted** so the waveform draws instantly on boot — before, and independently of,
+  the decode. The first paint of the app does not wait for audio.
+- Peak extraction is O(n) over the decoded buffer at import; ~30 ms for 4 minutes.
+- The decoded `AudioBuffer` is dropped immediately after the engine copies it into the WASM
+  heap, otherwise peak memory is 2× for no reason.
+- `navigator.storage.persist()` is requested from a real click in the library sheet, not on
+  load (browsers ignore it without a gesture). Usage is shown, because a cache that silently
+  disappears is worse than one the user understands.
+- 12-minute import cap: 25 minutes at 48 kHz stereo is ~1.1 GB peak including the decode copy,
+  and iOS kills the WebContent process at 2048 MiB.
+
+## 6. Design: the three laws, and one deliberate extension
+
+garobrik.ca is cream paper, ink, two serifs, no radii, no shadows, no transitions, no greys,
+and a hand-drawn noodle as its only ornament. Carried over literally: the palette
+(`#fbf8f5`/`#111400`, dark `#32271d`/`#f1eae4`), Literata for text, Fraunces with the SOFT
+axis pinned at 100 for display, wavy `currentColor` underlines as the button vocabulary, a
+single centred column, and the noodle as structural divider.
+
+Two adaptations, both forced by the medium:
+
+1. **Opacity as the hierarchy axis.** A print page has no played/unplayed distinction. Instead
+   of introducing a grey token, de-emphasis is alpha on `currentColor` (.55 / .35 / .28 / .22).
+2. **The waveform is the noodle.** Drawing the amplitude envelope as a stroked, round-capped,
+   slightly jittered path instead of a filled bar-graph makes the app's largest graphic the
+   site's signature gesture, so the design reads as inherited rather than applied.
+
+The one boxed element in the app is the `add audio files` button (3px solid `currentColor`,
+square corners), echoing the site's blockquote rule.
+
+Colour is read from `getComputedStyle(canvas).color` rather than hardcoded, so the canvas
+follows the theme — a hardcoded ink hex makes the waveform invisible in dark mode.
+
+## 7. Fractions, not pixels
+
+`grid-template-rows: 5fr 5fr 2fr` gives exactly 5/12, 5/12, 2/12 of `100dvh` — the requested
+proportions — with no media queries and no JavaScript layout. `100dvh` (not `100vh`) so the
+mobile URL bar doesn't clip the scrubber. Safe-area insets are applied horizontally only.
+
+The app never scrolls. That is asserted in the e2e suite at two viewport sizes, along with
+"no element is outside the viewport", because a phone app that scrolls by 4 px looks broken.
+
+## 8. Testing that can fail
+
+- Pure logic (clock arithmetic, scrub accumulation, peaks, formatting, the title parser) is
+  unit-tested in Node — no browser, no fake timers, injectable `now`.
+- IndexedDB is tested against `fake-indexeddb`, including a `Float32Array` round-trip and a
+  2 MB blob.
+- E2E asserts **audio is actually flowing** (`AnalyserNode` peak > 0.02), not merely that a
+  clock is ticking. A clock that ticks with no sound is exactly the bug class this app is
+  prone to (see `docs/AUDIO.md` trap #1).
+- The headline gesture is asserted as a **ratio**: the same 200 px horizontal drag must move
+  the position ≥5× less when started 200 px higher. Asserting absolute values would pass even
+  if fine-tuning did nothing.
+- Screenshots are committed and reviewed by a human (me, twice — the row layout and the
+  library sheet were prototyped and corrected before implementation based on what they showed).
+
+## 9. Deferred, with the seams already in place
+
+- **YouTube / Spotify import.** Client-side audio extraction is impossible: `googlevideo.com`
+  sends no `ACAO` and rejects preflight, YouTube is on SABR/UMP + PO tokens, and Spotify's SDK
+  is EME/Widevine and its ToS forbids altering content. The only zero-infrastructure path is
+  the YouTube IFrame player, which allows whitelist speeds and looping but no waveform and no
+  independent pitch. Architecture: a provider interface (`resolve`/`search`/`fetchAudio`) +
+  `getCapabilities()` so the UI disables what a source can't do, plus an optional
+  bring-your-own yt-dlp gateway. See `docs/research/youtube-spotify.md`.
+- **Stem splitting.** "How small can it get" has a concrete answer: SCNet-S at **12.9 MB int8**
+  for four stems, ~9 dB SDR — smaller *and* better than htdemucs (91 MB, 7.5 dB), which cannot
+  fit an iPhone's 2048 MiB WebContent budget at all. Path: STFT phase-cancel (0 bytes) →
+  SCNet int8 on WASM → WebGPU. See `docs/research/stem-splitting.md`. The engine boundary
+  (`load(AudioBuffer)`) is where a stem selector lands.
+- A/B loop points: the stretcher supports `loopStart`/`loopEnd` natively; only the UI is
+  missing.
+- Independent pitch shift: `schedule({semitones})` already works; no UI.
