@@ -3,6 +3,7 @@ import type { StretchNode } from 'signalsmith-stretch';
 import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';
+import { tooLong } from '../lib/limits';
 
 export interface AudioEngine {
   readonly kind: 'stretch' | 'element';
@@ -22,7 +23,6 @@ export interface AudioEngine {
 }
 
 const LEAD = 0.02;
-const MAX_SECONDS = 12 * 60;
 const REPORTED_LEAD = 0.1;
 const DRIFT_LIMIT = 0.35;
 
@@ -74,7 +74,7 @@ class StretchEngine implements AudioEngine {
   }
 
   async load(buffer: AudioBuffer): Promise<void> {
-    if (buffer.duration > MAX_SECONDS) throw new Error('too long');
+    if (tooLong(buffer.duration)) throw new Error('too long');
     const channels: Float32Array[] = [];
     for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
     await this.node.dropBuffers();

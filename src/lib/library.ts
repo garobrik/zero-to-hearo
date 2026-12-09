@@ -60,7 +60,12 @@ function toRecord(row: TrackRow): TrackRecord {
 }
 
 function storageApi(): StorageManager | undefined {
-  return typeof navigator === 'undefined' ? undefined : navigator.storage;
+  if (typeof navigator === 'undefined') return undefined;
+  try {
+    return navigator.storage;
+  } catch {
+    return undefined;
+  }
 }
 
 function createLibrary(db: IDBDatabase): Library {
@@ -118,7 +123,9 @@ function createLibrary(db: IDBDatabase): Library {
       const rows = await getAll<TrackRow>(tx.objectStore(STORE));
       const used = rows.reduce((sum, row) => sum + (Number.isFinite(row.bytes) ? row.bytes : 0), 0);
       const storage = storageApi();
-      if (!storage?.estimate) return { usedBytes: used, quotaBytes: 0, persisted: false };
+      if (typeof storage?.estimate !== 'function') {
+        return { usedBytes: used, quotaBytes: 0, persisted: false };
+      }
       try {
         const estimate = await storage.estimate();
         let persisted = false;
@@ -139,7 +146,7 @@ function createLibrary(db: IDBDatabase): Library {
 
     async persist() {
       const storage = storageApi();
-      if (!storage?.persist) return false;
+      if (typeof storage?.persist !== 'function') return false;
       try {
         return await storage.persist();
       } catch {

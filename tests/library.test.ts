@@ -158,6 +158,29 @@ describe('openLibrary', () => {
     expect(await lib.persist()).toBe(false);
   });
 
+  it('does not throw when storage has no persist or estimate', async () => {
+    vi.stubGlobal('navigator', { storage: {} });
+    const lib = await openLibrary(dbName());
+    await lib.add(makeTrack({ bytes: 750 }), makeBlob());
+    expect(await lib.usage()).toEqual({ usedBytes: 750, quotaBytes: 0, persisted: false });
+    expect(await lib.persist()).toBe(false);
+  });
+
+  it('survives an estimate without persisted and a throwing persist', async () => {
+    vi.stubGlobal('navigator', {
+      storage: {
+        estimate: async () => ({ usage: 300, quota: 900 }),
+        persist: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    const lib = await openLibrary(dbName());
+    await lib.add(makeTrack({ bytes: 500 }), makeBlob());
+    expect(await lib.usage()).toEqual({ usedBytes: 300, quotaBytes: 900, persisted: false });
+    expect(await lib.persist()).toBe(false);
+  });
+
   it('delegates persist to the storage manager when present', async () => {
     vi.stubGlobal('navigator', { storage: { persist: async () => true } });
     const lib = await openLibrary(dbName());

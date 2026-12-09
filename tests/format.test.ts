@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatTime } from '../src/lib/format';
+import { fineLabel, formatBytes, formatTime, spokenTime } from '../src/lib/format';
 
 describe('formatTime', () => {
   it('formats minutes and seconds', () => {
@@ -26,6 +26,37 @@ describe('formatTime', () => {
     expect(formatTime(Number.NaN)).toBe('0:00');
     expect(formatTime(Number.POSITIVE_INFINITY)).toBe('0:00');
     expect(formatTime(-5, { centis: true })).toBe('0:00.00');
+  });
+});
+
+describe('spokenTime', () => {
+  it('reads like a sentence', () => {
+    expect(spokenTime(72)).toBe('1 minute 12 seconds');
+    expect(spokenTime(0)).toBe('0 minutes 0 seconds');
+    expect(spokenTime(61)).toBe('1 minute 1 second');
+    expect(spokenTime(3847)).toBe('1 hour 4 minutes 7 seconds');
+  });
+
+  it('clamps invalid values', () => {
+    expect(spokenTime(-4)).toBe('0 minutes 0 seconds');
+    expect(spokenTime(Number.NaN)).toBe('0 minutes 0 seconds');
+  });
+});
+
+describe('fineLabel', () => {
+  it('shows the multiplier with two decimals above a tenth', () => {
+    expect(fineLabel(0.5)).toBe('fine ×0.50');
+    expect(fineLabel(0.1)).toBe('fine ×0.10');
+    expect(fineLabel(0.999)).toBe('fine ×1.00');
+  });
+
+  it('shows three decimals below a tenth', () => {
+    expect(fineLabel(0.04)).toBe('fine ×0.040');
+    expect(fineLabel(0.035)).toBe('fine ×0.035');
+  });
+
+  it('never prints NaN', () => {
+    expect(fineLabel(Number.NaN)).toBe('fine ×0.000');
   });
 });
 

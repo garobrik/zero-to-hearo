@@ -1,7 +1,6 @@
 import type { AudioEngine } from './engine';
 import { wavBlob } from './wav';
-
-const MAX_SECONDS = 12 * 60;
+import { tooLong } from '../lib/limits';
 
 export function createFallbackEngine(): AudioEngine {
   const audio = new Audio();
@@ -42,7 +41,7 @@ export function createFallbackEngine(): AudioEngine {
     kind: 'element',
     decode: (data) => new OfflineAudioContext(2, 1, 44100).decodeAudioData(data),
     async load(buffer) {
-      if (buffer.duration > MAX_SECONDS) throw new Error('too long');
+      if (tooLong(buffer.duration)) throw new Error('too long');
       const channels: Float32Array[] = [];
       for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
       if (url) URL.revokeObjectURL(url);
