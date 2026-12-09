@@ -1,7 +1,7 @@
 # zero to hearo
 
-a phone-first (landscape) ear-training player. import a piece, slow it down without
-changing pitch, and scrub back to the phrase. static, no backend, no account.
+a phone-first ear-training player, in landscape or portrait. import a piece, slow it down
+without changing pitch, and scrub back to the phrase. static, no backend, no account.
 
 ## gestures
 
@@ -14,7 +14,7 @@ changing pitch, and scrub back to the phrase. static, no backend, no account.
 
 - `space` play / pause
 - `←` / `→` ±5 s anywhere; with the waveform focused it is ±1 s, `shift` ±5 s, plus `home` / `end`
-- `[` / `]` cycle speed 0.5 → 0.75 → 1.0
+- `[` / `]` cycle the six speeds ×0.33 → ×0.5 → ×0.6 → ×0.75 → ×0.9 → ×1.0
 - `l` open the library, `esc` close it
 - speed group: arrow keys, `home`, `end`
 
@@ -33,20 +33,27 @@ asset paths relative, so a subdirectory works too.
 
 ## formats
 
-mp3, m4a, wav, ogg, flac, opus, aac. decoding follows the browser: a file it cannot decode
-is reported in the library and skipped, not crashed on.
+mp3, m4a, wav, ogg, opus, flac and aac. ios screen recordings (`.mov`, `.mp4`, `.m4v`,
+`.webm`, `.mkv`) are also accepted: the audio track is demuxed and remuxed into a small
+`m4a` before it is decoded, so the video itself is never held in memory or stored. decoding
+follows the browser: a file it cannot decode is reported in the library and skipped, not
+crashed on. screen recordings are imported one at a time so the trim step stays simple.
 
 ## storage
 
-the original file, its peak envelope and its metadata live in IndexedDB. the library offers
+the stored file (the original upload, or the extracted audio for a screen recording), its
+peak envelope and its metadata live in IndexedDB. the library offers
 `navigator.storage.persist()` so the browser is less likely to evict them.
 
 ## limits
 
 - 12 minutes per track — a memory guard: the decoded stereo copy is ~92 MB per 4 minutes
   at 48 kHz, and iOS kills a web process that asks for much more than a gigabyte
+- screen recordings over 1 GB are refused with a request to trim them in Photos first;
+  the trimmed audio is checked against the normal 12-minute limit before it is stored
 - loading a track decodes the stored file to PCM in memory; that copy is not stored
 - mobile safari may evict IndexedDB under pressure; persisted storage reduces the odds
-- format support is the browser's, not ours; the test suite only exercises wav
+- format support is the browser's, not ours; the test suite exercises generated wav files
+  plus a real AAC `mp4a`-in-`.mov` screen recording
 
 research and decisions: `docs/` (design, audio, capture, plan, decisions).

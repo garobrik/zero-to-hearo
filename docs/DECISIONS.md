@@ -66,13 +66,16 @@ The store is shallow (`set(patch)` merges) and notifies synchronously. The canva
 entirely and reads the engine — putting 60 fps position updates through a pub/sub would be
 absurd.
 
-## 5. Storage: the original file, plus precomputed peaks
+## 5. Storage: the source file, plus precomputed peaks
 
-IndexedDB, one object store, one record per track holding the original `Blob` and a
-`Float32Array` of 2048 min/max buckets.
+IndexedDB, one object store, one record per track holding the stored `Blob` (the original
+upload, or the extracted audio for a screen recording) and a `Float32Array` of 2048 min/max
+buckets.
 
-- **Blob, not decoded PCM.** 4× smaller, and re-decoding is ~2 s once per session. The blob is
-  also the thing the user gave us, so re-adding quality later is possible.
+- **Blob, not decoded PCM.** 4× smaller, and re-decoding is ~2 s once per session. For an
+  audio upload the blob is exactly the bytes the user gave us, so re-adding quality later is
+  possible; for a screen recording it is the demuxed audio-only MP4 (the video is never
+  stored).
 - **Peaks persisted** so the waveform draws instantly on boot — before, and independently of,
   the decode. The first paint of the app does not wait for audio.
 - Peak extraction is O(n) over the decoded buffer at import; ~30 ms for 4 minutes.
@@ -81,8 +84,8 @@ IndexedDB, one object store, one record per track holding the original `Blob` an
 - `navigator.storage.persist()` is requested from a real click in the library sheet, not on
   load (browsers ignore it without a gesture). Usage is shown, because a cache that silently
   disappears is worse than one the user understands.
-- 12-minute import cap: 25 minutes at 48 kHz stereo is ~1.1 GB peak including the decode copy,
-  and iOS kills the WebContent process at 2048 MiB.
+- 12-minute import cap: at 48 kHz stereo the decoded copy is ~92 MB per 4 minutes; longer
+  imports approach the 2048 MiB WebContent ceiling on iOS.
 
 ## 6. Design: the three laws, and one deliberate extension
 
@@ -226,7 +229,49 @@ if the original had none). There is no File System Access API and no silent save
 Safari opens the blob in Quick Look or the share sheet, where the user chooses "save to
 files". That is a platform limit, not a bug in the button.
 
-## 12. Deferred, with the seams already in place
+## 12. Screen recordings: demux, trim, store audio only
+
+iOS screen recordings arrive as QuickTime `.mov` (often HEVC video + AAC audio). The AAC
+payload is fine, but WebKit's `decodeAudioData()` rejects the version-1 `mp4a` sample entry
+that `.mov` uses; the same samples remuxed into a plain `isom` MP4 decode everywhere.
+`src/audio/extract.ts` therefore does **demux → discard video → remux to audio-only MP4**
+with mediabunny 1.66.5 before the engine ever sees the file. `BlobSource` reads by byte
+range, and the video track is discarded in the conversion, so a 200 MB recording never
+becomes a 200 MB `ArrayBuffer`; the output is the 3–4 MB audio track. The module is imported
+with `await import('mediabunny')`, so it is a separate lazy chunk (764 KB raw, 195 KB
+gzipped) and the main bundle is unchanged for normal audio imports. The package is used
+unmodified. It is MPL-2.0, which is file-level copyleft: the licence covers mediabunny's
+files, not our code that imports it (see `THIRD_PARTY.md` and `LICENSE-mediabunny.txt`).
+
+**Trim before storage, not after.** A screen recording has a countdown, taps and dead air
+around the music, and users should not pay for that in storage or in the 12-minute cap. The
+extracted audio is decoded once, `detectTrimRange` finds the first and last 50 ms RMS window
+above −50 dBFS (0.25 s pad, 1 s minimum), and the trim sheet shows that as the default
+selection over the waveform. Cancelling adds nothing. Confirming with the whole range reuses
+the first extraction; any smaller range runs a second mediabunny trim, which copies the AAC
+samples rather than re-encoding them. Only the resulting `audio/mp4` blob is stored, under
+the original basename with an `.m4a` extension, with `mime: 'audio/mp4'`; the video file is
+discarded.
+
+**Silence is an error, not an empty track.** Apple Music opts out of screen capture
+altogether (`UIScreen.isCaptured`) and leaves a video-only or silent recording; if the
+microphone was off in Control Centre, system audio may also be missing. `detectTrimRange`
+returning `silent` stops the import with one line explaining that Apple Music mutes screen
+recordings, rather than adding a silent row. If the track is present but the decoded range
+is longer than 12 minutes, the existing too-long message applies. Recordings over 1 GB are
+refused up front ("trim it in photos first") because decoding hours of audio would defeat
+the memory budget.
+
+**iOS caveats.** `accept` includes `video/*` plus the relevant extensions because that is
+what un-greys videos in the iOS Photo Library sheet; WebKit maps `audio/*` to a movie picker
+anyway. The picker may transcode the picked video before we receive it, which is harmless
+here because we only care about the audio track. None of this has been verified on a real
+iPhone in this repo: container handling and AAC decode are tested in Chromium and Node, and
+the iOS behaviour remains the manual checklist in `docs/research/ios-screen-recording.md`.
+A multi-file drop imports its audio files and skips videos with one line ("add screen
+recordings one at a time"), because the trim step is deliberately one recording at a time.
+
+## 13. Deferred, with the seams already in place
 
 - **YouTube / Spotify import.** Client-side audio extraction is impossible: `googlevideo.com`
   sends no `ACAO` and rejects preflight, YouTube is on SABR/UMP + PO tokens, and Spotify's SDK

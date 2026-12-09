@@ -18,8 +18,8 @@ Browser
 ```
 
 Build: **Vite + TypeScript**, output `dist/` — plain static files, host anywhere
-(`base: './'` so it works from a subdirectory). No router, no CSS framework, no runtime deps
-except `signalsmith-stretch`.
+(`base: './'` so it works from a subdirectory). No router, no CSS framework. Runtime deps:
+`signalsmith-stretch` (the worklet) and `mediabunny` (lazy, screen-recording demux only).
 
 Why not a framework: the only continuously-updating thing is a canvas playhead driven by
 `requestAnimationFrame`. React would add 45 KB and a re-render per frame for no benefit; the
@@ -33,6 +33,7 @@ whole UI is ~1200 lines of DOM.
 | clock | `AudioContext.currentTime`, owned by the engine | smooth 60 fps playhead with no smoothing and no drift |
 | waveform | precomputed 2048-bucket min/max in IndexedDB | instant render, no re-analysis on load |
 | audio storage | original file `Blob` (not decoded PCM) | 4–6× smaller; re-decode is ~2 s and only on load |
+| screen recordings | mediabunny demux → audio-only MP4 → trim → store `m4a` | the video is never decoded, held whole, or stored; avoids WebKit's `.mov`/`mp4a` v1 rejection |
 | peaks storage | `Float32Array` in IndexedDB | render is independent of decode |
 | scrubbing | relative drag, incremental, exponential fine factor on vertical | see below |
 | handedness | vertical drag up = finer, never absolute | absolute+predictive makes fine tuning impossible |
@@ -132,7 +133,10 @@ src/fonts/*.woff2              self-hosted variable fonts (Fraunces SOFT=100, Li
 src/ui/{dom,shell,transport,scrubber,library,playhead,waveform}.ts
 src/ui/{mediaSession,keepAlive}.ts   os media session + the silent background hold
 src/audio/{engine,fallback,decode}.ts   decode.ts: buffer → {peaks, duration} helper
-src/lib/{format,scrub,trackTitle,peaks,library,noodle}.ts
+src/audio/extract.ts           lazy mediabunny: video → audio-only MP4, optional trim
+src/lib/{format,scrub,trackTitle,peaks,library,noodle,trim}.ts   trim.ts: silence detection + range clamp
+src/ui/trim.ts                 trim sheet (reading → waveform → preparing)
+src/styles/trim.css            trim sheet styles
 tests/*.test.ts                vitest (pure logic + fake-indexeddb)
 e2e/{app,phase5,files,visual,screens}.spec.ts   playwright
 e2e/fixtures/make-wav.ts       generates a deterministic 12 s stereo WAV
@@ -162,6 +166,9 @@ E2E for each behaviour.
 **P5 — QA hardening.** Full e2e suite, screenshots at 844×390 / 932×430 / 1280×800, dark
 mode, portrait, empty/loaded/library/scrubbing states. Fix what the screenshots expose.
 README + `docs/` polish. Commit screenshots.
+
+**P6 — screen recording import.** Mediabunny demux/remux, silence-aware trim sheet, AAC
+fixture and Node extraction test, trim screenshots. See `docs/DECISIONS.md` §12.
 
 ## Testing rules
 

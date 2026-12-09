@@ -94,7 +94,23 @@ already holds a copy). Keep only the original `Blob` (for re-decode after evicti
 peaks array.
 
 Memory budget: stereo Float32 at 48 kHz ⇒ 384 KB/s ⇒ **92 MB per 4 minutes**. Refuse (with
-a message) above ~25 minutes; that's 575 MB and iOS WebContent dies at 2048 MiB.
+a message) above **12 minutes** (`src/lib/limits.ts`); longer imports would approach the
+point where iOS WebContent dies at 2048 MiB.
+
+### 2.1 Screen recordings
+
+Do **not** pass the `.mov` straight to `decodeAudioData()`. iOS writes a QuickTime-flavoured
+`mp4a` version-1 sample entry that WebKit refuses, even though the AAC payload is fine; the
+same samples in a plain `isom` MP4 decode. `src/audio/extract.ts` uses mediabunny 1.66.5 to
+demux the audio track, discard video, and remux to an audio-only MP4 first. `BlobSource`
+reads by range, so the video is never held whole.
+
+Measured here against `e2e/fixtures/screen-recording.mov` (281,550 B, 12 s, 640×360 AVC +
+AAC 48 kHz stereo, `ftyp qt`): full extraction → **195,542 B**, trim 2–8 s → **98,570 B**
+and **6.00 s** of audio, no video track, output type `audio/mp4`. Chromium 159 decodes both;
+Node 22 runs the same conversion in the vitest suite (no `AudioContext` needed). The
+extracted audio is decoded and its peak envelope computed once for the trim sheet; only the
+AAC blob is stored, never the recording.
 
 ## 3. Clock ownership (the important architectural decision)
 
@@ -123,7 +139,7 @@ continues when the app is backgrounded; the playhead simply stops being redrawn 
 suspended) and is kicked once on return. iOS is the exception: WebKit suspends the context
 when Safari is backgrounded or the device is locked, and `currentTime` freezes with it. The
 silent looping `<audio>` keep-alive and the Media Session metadata (`src/ui/mediaSession.ts`)
-are the best available hold — see `docs/DECISIONS.md` §10.
+are the best available hold — see `docs/DECISIONS.md` §9.
 
 End of track is detected twice for the same reason: the 100 ms ticker is throttled in a hidden
 tab, so the `setUpdateInterval(0.25)` callback ends the track as well once our own clock

@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 const TONE = 'e2e/.tmp/tone-12s.wav';
 const SECOND = 'e2e/.tmp/second-tone.wav';
 const THIRD = 'e2e/.tmp/third-tone.wav';
+const VIDEO = 'e2e/fixtures/screen-recording.mov';
 
 test.beforeAll(async () => {
   await mkdir('screenshots', { recursive: true });
@@ -84,6 +85,29 @@ async function slowDecode(page: Page, ms: number): Promise<void> {
 async function shot(page: Page, name: string): Promise<void> {
   await settle(page);
   await page.screenshot({ path: `screenshots/${name}.png` });
+}
+
+async function openTrim(page: Page): Promise<void> {
+  await openLibrary(page);
+  await page.locator('.library input[type="file"]').setInputFiles(VIDEO);
+  await expect(page.locator('.lib-name')).toBeVisible();
+  await page.locator('.lib-name-add').click();
+  await expect(page.locator('.trim-sheet')).toHaveAttribute('data-phase', 'waveform', {
+    timeout: 30_000,
+  });
+  await expect(page.locator('.trim-wave')).toBeVisible();
+  await settle(page);
+}
+
+async function dragTrim(page: Page, which: 'start' | 'end', seconds: number): Promise<void> {
+  const box = await page.locator('.trim-wave').boundingBox();
+  if (!box) throw new Error('missing trim waveform');
+  const y = box.y + box.height / 2;
+  const from = which === 'start' ? box.x + 1 : box.x + box.width - 1;
+  await page.mouse.move(from, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + (seconds / 12) * box.width, y, { steps: 12 });
+  await page.mouse.up();
 }
 
 test('empty', async ({ page }) => {
@@ -166,6 +190,41 @@ test('delete armed', async ({ page }) => {
   await remove.click();
   await expect(remove).toHaveText('delete');
   await shot(page, 'delete-armed');
+});
+
+test('trim', async ({ page }) => {
+  await boot(page);
+  await openTrim(page);
+  await dragTrim(page, 'end', 8);
+  await dragTrim(page, 'start', 2);
+  await shot(page, 'trim');
+  await page.locator('.trim-cancel').click();
+});
+
+test('trim reading', async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = AudioContext.prototype as unknown as {
+      decodeAudioData: (...args: unknown[]) => Promise<AudioBuffer>;
+    };
+    const original = proto.decodeAudioData;
+    proto.decodeAudioData = function (this: AudioContext, ...args: unknown[]) {
+      return new Promise<AudioBuffer>((resolve) => setTimeout(resolve, 1800)).then(() =>
+        original.apply(this, args),
+      );
+    };
+  });
+  await boot(page);
+  await openLibrary(page);
+  await page.locator('.library input[type="file"]').setInputFiles(VIDEO);
+  await expect(page.locator('.lib-name')).toBeVisible();
+  await page.locator('.lib-name-add').click();
+  await expect(page.locator('.trim-sheet')).toBeVisible();
+  await expect(page.locator('.trim-status')).toHaveText('reading recording…');
+  await shot(page, 'trim-reading');
+  await expect(page.locator('.trim-sheet')).toHaveAttribute('data-phase', 'waveform', {
+    timeout: 30_000,
+  });
+  await page.locator('.trim-cancel').click();
 });
 
 test('loading', async ({ page }) => {
@@ -289,5 +348,14 @@ test.describe('portrait', () => {
     await expect(page.locator('.lib-name')).toBeVisible();
     await shot(page, 'library-naming-portrait');
     await page.locator('.lib-name-cancel').click();
+  });
+
+  test('portrait trim', async ({ page }) => {
+    await boot(page);
+    await openTrim(page);
+    await dragTrim(page, 'end', 9);
+    await dragTrim(page, 'start', 2);
+    await shot(page, 'trim-portrait');
+    await page.locator('.trim-cancel').click();
   });
 });

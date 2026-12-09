@@ -66,7 +66,10 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
 
   const list = el('div', { class: 'lib-list' });
   const emptyTitle = el('p', { class: 'lib-empty-title', text: 'no audio yet' });
-  const emptyNote = el('p', { class: 'lib-empty-note', text: 'drop files anywhere' });
+  const emptyNote = el('p', {
+    class: 'lib-empty-note',
+    text: 'drop files anywhere — screen recordings too',
+  });
   const empty = el('div', { class: 'lib-empty' }, emptyTitle, emptyNote);
 
   const input = el('input', {
@@ -74,7 +77,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     attrs: {
       type: 'file',
       multiple: '',
-      accept: 'audio/*,.mp3,.m4a,.wav,.ogg,.opus,.flac,.aac',
+      accept: 'audio/*,video/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.mp4,.mov,.m4v,.webm',
       hidden: '',
     },
   });

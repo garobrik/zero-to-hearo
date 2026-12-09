@@ -213,7 +213,7 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
     load button, never inside it. Rename and download are disabled only on the row being
     decoded (`loadingId`), so the loading row cannot change or export itself mid-read.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
-  `drop files anywhere`; the add button stays in the footer.
+  `drop files anywhere — screen recordings too`; the add button stays in the footer.
 - Footer, normal: one row, storage on the left and `add audio files` on the right.
 - Footer, naming: when exactly one file is picked or dropped, the footer becomes
   `name this piece` + a text input (Fraunces 500 17px, 1px underline, prefilled with the
@@ -233,6 +233,30 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
 - Drag-and-drop: entire window accepts `dragenter/dragover/drop`, shows a 3px solid
   inset outline frame + centred italic `drop to add` while hovering.
 
+### 6.6 Trim sheet
+
+A full-screen sheet above the library (`z-index:30`), same paper/ink, `role="dialog"`,
+`aria-modal`. It appears instantly and has no animation. It is used for screen recordings,
+where the extracted audio is decoded once, the silent head/tail is detected, and the user
+confirms what to keep.
+
+- Header: `trim recording` (Fraunces 600, 26px) with an italic `source 0:12` subtitle;
+  `cancel` on the right (Literata italic 15px, `.55`, 1px underline, 44px target).
+- Stage: one DPR-correct canvas waveform drawn from the extracted audio's peaks with
+  `envelopePath`, using the same 1.5px round-capped line as the scrubber. The excluded part
+  is `.22` alpha, the selection is `1`. Two 2px vertical handle lines mark the ends, each
+  with a ≥44px invisible hit area; dragging either clamps to a 0.5s minimum gap. The band
+  caps at 17rem and centres, so portrait does not turn the handles into page rules.
+- Times: Fraunces italic 15px tabular nums, `.55`, `0:02.00` / `0:08.00`, updated live with
+  `formatTime(x, { centis: true })`.
+- Footer: `use whole recording` at `.55` and `use selection` at `1`, both Literata italic
+  15px with 1px underlines and 44px targets. The `add audio files` box remains the only
+  3px box in the app.
+- Phases: `reading recording…` while extraction/decode runs (static, centred; times and
+  footer keep their height but are hidden), then the waveform, then `preparing…` while the
+  trimmed remux/decode runs (waveform dimmed, every button disabled). Escape cancels before
+  confirm. Cancelling adds nothing and leaves the library open.
+
 ## 7. Copy deck
 
 Lowercase, no exclamation marks, no emoji, no "Oops!".
@@ -243,6 +267,7 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | empty hint | `add audio to begin` |
 | library title | `library` |
 | library empty | `no audio yet` |
+| library empty hint | `drop files anywhere — screen recordings too` |
 | add | `add audio files` |
 | name label | `name this piece` |
 | name add | `add` |
@@ -251,6 +276,18 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | row download | `download` |
 | drop | `drop to add` |
 | decoding | `reading {name}…` |
+| trim title | `trim recording` |
+| trim source | `source {duration}` |
+| trim reading | `reading recording…` |
+| trim preparing | `preparing…` |
+| trim use selection | `use selection` |
+| trim use whole | `use whole recording` |
+| trim cancel | `cancel` |
+| error no audio track | `that recording has no audio track` |
+| error unreadable video | `could not read that recording` |
+| error silent | `that recording has no sound — apple music mutes screen recordings` |
+| error huge recording | `that recording is huge — trim it in photos first` |
+| error mixed batch | `add screen recordings one at a time` |
 | row loading | `reading…` |
 | error decode | `couldn't read that file — try mp3, m4a or wav` |
 | error quota | `out of space — delete a piece first` |

@@ -1,8 +1,10 @@
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
+import './styles/trim.css';
 import { createEngine } from './audio/engine';
 import type { AudioEngine } from './audio/engine';
+import { ExtractError, extractAudioTrack, isVideoFile } from './audio/extract';
 import { wavBlob } from './audio/wav';
 import { openLibrary as openTrackLibrary } from './lib/library';
 import type { Library } from './lib/library';
@@ -10,6 +12,7 @@ import { tooLong, tooLongMessage } from './lib/limits';
 import { melodyChannels } from './lib/melody';
 import { extractPeaks } from './lib/peaks';
 import { cleanTitle, downloadName, titleFromFileName } from './lib/trackTitle';
+import { detectTrimRange } from './lib/trim';
 import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
@@ -25,6 +28,7 @@ import type { Scrubber } from './ui/scrubber';
 import { mountShell } from './ui/shell';
 import type { ShellRefs } from './ui/shell';
 import { wireTransport } from './ui/transport';
+import { mountTrimSheet } from './ui/trim';
 
 function mulberry32(a: number): () => number {
   return () => {
@@ -111,6 +115,16 @@ function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+
+class SilentRecordingError extends Error {}
+
+function m4aName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? name;
+  const stem = base.replace(/\.[^.]*$/, '').trim();
+  return `${stem || 'recording'}.m4a`;
 }
 
 const root = document.querySelector<HTMLElement>('#app');
@@ -208,7 +222,8 @@ const libraryView = mountLibrary({
     };
   },
 });
-root.append(libraryView.root, libraryView.overlay);
+const trimSheet = mountTrimSheet();
+root.append(libraryView.root, libraryView.overlay, trimSheet.root);
 
 const keepAlive = createKeepAlive();
 const mediaSession = wireMediaSession({
@@ -322,6 +337,114 @@ async function downloadRecord(id: string): Promise<void> {
   }
 }
 
+async function importScreenRecording(file: File, title: string): Promise<void> {
+  if (!library || !engine) return;
+  if (file.size > MAX_VIDEO_BYTES) {
+    showError('that recording is huge — trim it in photos first');
+    return;
+  }
+
+  const audio = engine;
+  const tracks = library;
+  store.set({ loading: `reading ${title}…`, error: null });
+  let extracted: Blob | null = null;
+  let fullBuffer: AudioBuffer | null = null;
+  let fullPeaks: Float32Array | null = null;
+
+  try {
+    const choice = await trimSheet.run(async () => {
+      extracted = await extractAudioTrack(file);
+      const audioOnly = extracted;
+      fullBuffer = await audio.decode(await audioOnly.arrayBuffer());
+      fullPeaks = extractPeaks(fullBuffer);
+      const channels: Float32Array[] = [];
+      for (let c = 0; c < fullBuffer.numberOfChannels; c++) {
+        channels.push(fullBuffer.getChannelData(c));
+      }
+      const range = detectTrimRange(channels, fullBuffer.sampleRate);
+      if (range.silent) throw new SilentRecordingError();
+      return { peaks: fullPeaks, duration: fullBuffer.duration, range };
+    });
+
+    if (!choice) {
+      store.set({ loading: null });
+      return;
+    }
+    if (!extracted || !fullBuffer || !fullPeaks) throw new Error('missing extraction');
+
+    let blob: Blob = extracted;
+    let buffer: AudioBuffer = fullBuffer;
+    let peaks: Float32Array = fullPeaks;
+    const whole = choice.whole || (choice.start <= 0.02 && choice.end >= buffer.duration - 0.02);
+    if (!whole) {
+      blob = await extractAudioTrack(extracted, { start: choice.start, end: choice.end });
+      buffer = await audio.decode(await blob.arrayBuffer());
+      peaks = extractPeaks(buffer);
+    }
+
+    if (tooLong(buffer.duration)) {
+      showError(tooLongMessage());
+      return;
+    }
+
+    const record = await tracks.add(
+      {
+        title: cleanTitle(title) ?? titleFromFileName(file.name),
+        fileName: m4aName(file.name),
+        mime: 'audio/mp4',
+        bytes: blob.size,
+        durationSec: buffer.duration,
+        sampleRate: buffer.sampleRate,
+        channels: buffer.numberOfChannels,
+        peaks,
+      },
+      blob,
+    );
+
+    store.set({
+      tracks: [...store.get().tracks, record],
+      loading: `reading ${record.title}…`,
+      loadingId: record.id,
+    });
+
+    try {
+      await audio.load(buffer);
+      await tracks.touch(record.id);
+      store.set({
+        currentId: record.id,
+        position: 0,
+        playing: false,
+        loading: null,
+        loadingId: null,
+        error: null,
+        scrubbing: false,
+        fine: 1,
+      });
+      playhead.kick();
+      haptic();
+    } catch {
+      showError("couldn't read that file — try mp3, m4a or wav");
+    }
+    void libraryView.refreshUsage();
+  } catch (error) {
+    if (error instanceof SilentRecordingError) {
+      showError('that recording has no sound — apple music mutes screen recordings');
+    } else if (error instanceof ExtractError) {
+      showError(
+        error.kind === 'no-audio'
+          ? 'that recording has no audio track'
+          : 'could not read that recording',
+      );
+    } else {
+      const quota = error instanceof DOMException && error.name === 'QuotaExceededError';
+      showError(quota ? 'out of space — delete a piece first' : 'could not read that recording');
+    }
+  } finally {
+    trimSheet.close();
+    if (store.get().loading !== null) store.set({ loading: null });
+  }
+}
+
 async function importFiles(files: File[], options: ImportOptions = {}): Promise<void> {
   if (!library || !engine) {
     showError('library unavailable');
@@ -332,6 +455,12 @@ async function importFiles(files: File[], options: ImportOptions = {}): Promise<
   const single = files.length === 1 ? files[0] : null;
   const explicit = single ? cleanTitle(options.title ?? '') : null;
   const singleTitle = explicit ?? (single ? titleFromFileName(single.name) : null);
+
+  if (single && isVideoFile(single)) {
+    await importScreenRecording(single, explicit ?? titleFromFileName(single.name));
+    return;
+  }
+
   store.set({
     loading: singleTitle ? `reading ${singleTitle}…` : `reading ${files.length} files…`,
     error: null,
@@ -339,8 +468,13 @@ async function importFiles(files: File[], options: ImportOptions = {}): Promise<
 
   const added: TrackRecord[] = [];
   let first: { record: TrackRecord; buffer: AudioBuffer } | null = null;
+  let skippedVideo = false;
 
   for (const file of files) {
+    if (isVideoFile(file)) {
+      skippedVideo = true;
+      continue;
+    }
     try {
       const buffer = await engine.decode(await file.arrayBuffer());
       if (tooLong(buffer.duration)) {
@@ -400,6 +534,7 @@ async function importFiles(files: File[], options: ImportOptions = {}): Promise<
     }
   }
 
+  if (skippedVideo) showError('add screen recordings one at a time');
   void libraryView.refreshUsage();
 }
 

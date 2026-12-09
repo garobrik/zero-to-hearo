@@ -44,7 +44,10 @@
 
 ## C. Product changes
 
-**10–11.** Table and `accept` above. Copy: *"Recorded the song with iOS Screen Recording? Add that video — we'll pull the audio out."* Plus 3 lines: Control Center → long-press Record → **Microphone off** → record → come back and pick from Photo Library. Show the trim UI — you already have PCM plus the envelope, and a screen recording always has a 3-second countdown, taps and dead air at both ends. Guard: warn above ~1 GB ("trim it in Photos first"); with demux, size stops being the failure mode anyway.
+**10–11.** Table and `accept` above. Copy: *"Recorded the song with iOS Screen Recording? Add that video — we'll pull the audio out."* Plus 3 lines: Control Center → long-press Record → **Microphone off** → record → come back and pick from Photo Library. Show the trim UI — you already have PCM plus the envelope, and a screen recording usually
+has a 3-second countdown, taps and dead air around the music (not always: a capture that
+starts mid-track with system audio can be loud throughout, so the default selection must
+still be whatever the RMS detector finds). Guard: warn above ~1 GB ("trim it in Photos first"); with demux, size stops being the failure mode anyway.
 
 **12. Not solved.** Real-time capture is still impossible. The flow is **1× real time and manual** (record, stop, switch apps, pick, trim). Audio is **AAC ~128 kbps through the system mixer** — highs cut, generation loss on top of the source. **Notifications, taps, UI sounds and the countdown are baked in**, and a mid-song call or volume change is captured. Apple Music — the most likely source for this app — is exactly the one that refuses. And it's a copyright grey zone: fine for personal ear training, not something to advertise as ripping.
 
