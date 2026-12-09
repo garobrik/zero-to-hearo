@@ -81,16 +81,19 @@ IndexedDB, one object store, one record per track holding the original `Blob` an
 garobrik.ca is cream paper, ink, two serifs, no radii, no shadows, no transitions, no greys,
 and a hand-drawn noodle as its only ornament. Carried over literally: the palette
 (`#fbf8f5`/`#111400`, dark `#32271d`/`#f1eae4`), Literata for text, Fraunces with the SOFT
-axis pinned at 100 for display, wavy `currentColor` underlines as the button vocabulary, a
-single centred column, and the noodle as structural divider.
+axis pinned to 100 for display, solid 1px `currentColor` underlines as the button vocabulary,
+and a single centred column.
 
 Two adaptations, both forced by the medium:
 
 1. **Opacity as the hierarchy axis.** A print page has no played/unplayed distinction. Instead
    of introducing a grey token, de-emphasis is alpha on `currentColor` (.55 / .35 / .28 / .22).
-2. **The waveform is the noodle.** Drawing the amplitude envelope as a stroked, round-capped,
-   slightly jittered path instead of a filled bar-graph makes the app's largest graphic the
-   site's signature gesture, so the design reads as inherited rather than applied.
+2. **The waveform is the ornament.** Drawing the amplitude envelope as a stroked,
+   round-capped, slightly jittered path instead of a filled bar-graph makes the app's largest
+   graphic carry the site's hand-drawn character, so the design reads as inherited rather than
+   applied. Decorative squiggles (zone dividers, list separators, wavy underlines) were tried
+   and removed: at phone scale they competed with the type, and three zones separated by
+   whitespace read better than three zones separated by ink.
 
 The one boxed element in the app is the `add audio files` button (3px solid `currentColor`,
 square corners), echoing the site's blockquote rule.

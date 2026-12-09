@@ -1,4 +1,3 @@
-import { squigglePath } from '../lib/noodle';
 import { el } from './dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -9,20 +8,6 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 ): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG_NS, tag) as SVGElementTagNameMap[K];
   for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
-  return node;
-}
-
-function divider(seed: string, className: string): SVGSVGElement {
-  const node = svgEl('svg', {
-    class: `noodle-divider ${className}`,
-    viewBox: '0 0 1000 12',
-    preserveAspectRatio: 'none',
-    'aria-hidden': 'true',
-    focusable: 'false',
-  });
-  node.appendChild(
-    svgEl('path', { d: squigglePath(seed, { width: 1000, height: 12, humps: 5, amp: 4 }) }),
-  );
   return node;
 }
 
@@ -79,7 +64,6 @@ export interface ShellRefs {
   canvas: HTMLCanvasElement;
   elapsed: HTMLElement;
   total: HTMLElement;
-  dividers: SVGSVGElement[];
 }
 
 export const SPEEDS = [0.5, 0.75, 1] as const;
@@ -192,9 +176,7 @@ export function mountShell(root: HTMLElement): ShellRefs {
     total,
   );
 
-  const dividers = [divider('divider-1', 'divider-1'), divider('divider-2', 'divider-2')];
-
-  root.replaceChildren(header, dividers[0]!, transport, dividers[1]!, scrub);
+  root.replaceChildren(header, transport, scrub);
 
   return {
     root,
@@ -214,6 +196,5 @@ export function mountShell(root: HTMLElement): ShellRefs {
     canvas,
     elapsed,
     total,
-    dividers,
   };
 }

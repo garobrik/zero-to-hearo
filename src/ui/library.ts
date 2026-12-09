@@ -1,10 +1,7 @@
 import { formatBytes, formatTime } from '../lib/format';
-import { squigglePath } from '../lib/noodle';
 import type { AppState, TrackRecord } from '../state';
 import { el } from './dom';
 import { shortMime } from './render';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export interface LibraryUsage {
   usedBytes: number;
@@ -25,22 +22,6 @@ export interface LibraryView {
   overlay: HTMLElement;
   render(state: AppState): void;
   refreshUsage(): Promise<void>;
-}
-
-function separator(className: string, seed: string, amp: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  const attrs: Record<string, string> = {
-    class: className,
-    viewBox: '0 0 1000 12',
-    preserveAspectRatio: 'none',
-    'aria-hidden': 'true',
-    focusable: 'false',
-  };
-  for (const [name, value] of Object.entries(attrs)) svg.setAttribute(name, value);
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', squigglePath(seed, { width: 1000, height: 12, humps: 6, amp }));
-  svg.appendChild(path);
-  return svg;
 }
 
 function addedLabel(timestamp: number): string {
@@ -99,7 +80,6 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   const foot = el(
     'footer',
     { class: 'lib-foot' },
-    separator('lib-foot-sep', 'library-foot', 4),
     el('div', { class: 'lib-add-row' }, add),
     note,
     storage,
@@ -223,10 +203,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       list.append(empty);
       return;
     }
-    state.tracks.forEach((record, index) => {
-      if (index > 0) list.append(separator('lib-sep', `library-${record.id}`, 3.5));
-      list.append(row(record, state.currentId));
-    });
+    for (const record of state.tracks) list.append(row(record, state.currentId));
   }
 
   function render(state: AppState): void {

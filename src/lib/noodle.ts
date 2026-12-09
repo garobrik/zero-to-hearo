@@ -1,28 +1,3 @@
-function cyrb53(str: string, seed = 0): number {
-  let h1 = 0xdeadbeef ^ seed;
-  let h2 = 0x41c6ce57 ^ seed;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
-  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
-  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
-}
-
-function mulberry32(a: number): () => number {
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function finite(n: number, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
@@ -33,50 +8,6 @@ function clamp(n: number, lo: number, hi: number): number {
 
 function fixed(n: number): string {
   return clamp(n, 0, Number.MAX_SAFE_INTEGER).toFixed(2);
-}
-
-export interface SquiggleOptions {
-  width: number;
-  height: number;
-  humps?: number;
-  amp?: number;
-}
-
-export function squigglePath(seed: string, o: SquiggleOptions): string {
-  const width = Math.max(0, finite(o.width, 0));
-  const height = Math.max(0, finite(o.height, 0));
-  if (width <= 0 || height <= 0) return '';
-
-  const r = mulberry32(cyrb53(seed));
-  const humps = clamp(Math.round(finite(o.humps ?? 6, 6)), 1, 32);
-  const amp = Math.max(0, finite(o.amp ?? 5, 5));
-  const mid = height / 2;
-  const pts: { x: number; y: number }[] = [
-    { x: 0, y: clamp(mid + (r() - 0.5) * amp * 0.5, 0, height) },
-  ];
-  for (let i = 0; i < humps; i++) {
-    const a = amp * (0.6 + r() * 0.8) * (i % 2 ? -1 : 1);
-    pts.push({
-      x: ((i + 0.5) * width) / humps,
-      y: clamp(mid + a + r() * 0.5, 0, height),
-    });
-  }
-  pts.push({ x: width, y: clamp(mid + (r() - 0.5) * amp * 0.5, 0, height) });
-
-  let d = `M ${fixed(pts[0]!.x)} ${fixed(pts[0]!.y)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i]!;
-    const p1 = pts[i]!;
-    const p2 = pts[i + 1]!;
-    const p3 = pts[i + 2] ?? p2;
-    const t = 0.42;
-    const c1x = clamp(p1.x + ((p2.x - p0.x) / 6) * t, 0, width);
-    const c1y = clamp(p1.y + ((p2.y - p0.y) / 6) * t, 0, height);
-    const c2x = clamp(p2.x - ((p3.x - p1.x) / 6) * t, 0, width);
-    const c2y = clamp(p2.y - ((p3.y - p1.y) / 6) * t, 0, height);
-    d += ` C ${fixed(c1x)} ${fixed(c1y)} ${fixed(c2x)} ${fixed(c2y)} ${fixed(p2.x)} ${fixed(p2.y)}`;
-  }
-  return d;
 }
 
 export interface EnvelopeOptions {

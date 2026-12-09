@@ -1,4 +1,4 @@
-import { envelopePath, squigglePath } from '../lib/noodle';
+import { envelopePath } from '../lib/noodle';
 
 export interface WaveformOptions {
   peaks?: Float32Array | null;
@@ -41,39 +41,8 @@ export function drawWaveform(canvas: HTMLCanvasElement, o: WaveformOptions): voi
     ctx.font = 'italic 15px "Literata", ui-serif, Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const textWidth = ctx.measureText(EMPTY_LABEL).width;
-    const centerX = width / 2;
-    const gapLeft = Math.max(0, centerX - textWidth / 2 - 14);
-    const gapRight = Math.max(0, width - (centerX + textWidth / 2 + 14));
-    ctx.globalAlpha = 0.22;
-    if (gapLeft > 0) {
-      ctx.stroke(
-        new Path2D(
-          squigglePath(`${o.seed}-empty-l`, {
-            width: gapLeft,
-            height,
-            humps: 2,
-            amp: 4,
-          }),
-        ),
-      );
-    }
-    if (gapRight > 0) {
-      const right = new Path2D(
-        squigglePath(`${o.seed}-empty-r`, {
-          width: gapRight,
-          height,
-          humps: 2,
-          amp: 4,
-        }),
-      );
-      ctx.save();
-      ctx.translate(width - gapRight, 0);
-      ctx.stroke(right);
-      ctx.restore();
-    }
     ctx.globalAlpha = 0.55;
-    ctx.fillText(EMPTY_LABEL, centerX, height / 2);
+    ctx.fillText(EMPTY_LABEL, width / 2, height / 2);
     ctx.globalAlpha = 1;
     return;
   }

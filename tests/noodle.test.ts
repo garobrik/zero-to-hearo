@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { envelopePath, squigglePath } from '../src/lib/noodle';
+import { envelopePath } from '../src/lib/noodle';
 
 const NUMBERS = /-?\d+(?:\.\d+)?/g;
 
@@ -10,48 +10,6 @@ function coords(path: string): number[] {
 function silent(count: number): Float32Array {
   return new Float32Array(count * 2);
 }
-
-describe('squigglePath', () => {
-  it('is deterministic', () => {
-    const o = { width: 640, height: 12, humps: 5, amp: 4 };
-    expect(squigglePath('divider-1', o)).toBe(squigglePath('divider-1', o));
-  });
-
-  it('changes with the seed', () => {
-    const o = { width: 640, height: 12, humps: 5, amp: 4 };
-    expect(squigglePath('a', o)).not.toBe(squigglePath('b', o));
-  });
-
-  it('emits a closed cubic path within the box', () => {
-    const width = 300;
-    const height = 12;
-    const d = squigglePath('divider-2', { width, height, humps: 5, amp: 4 });
-    expect(d.startsWith('M ')).toBe(true);
-    expect(d.endsWith('Z')).toBe(false);
-    expect(d).toContain(' C ');
-    const nums = coords(d);
-    for (let i = 0; i < nums.length; i += 2) {
-      expect(nums[i]).toBeGreaterThanOrEqual(0);
-      expect(nums[i]).toBeLessThanOrEqual(width);
-      expect(nums[i + 1]).toBeGreaterThanOrEqual(0);
-      expect(nums[i + 1]).toBeLessThanOrEqual(height);
-    }
-  });
-
-  it('starts and ends near the centre', () => {
-    const height = 12;
-    const d = squigglePath('centre', { width: 200, height, humps: 6, amp: 4 });
-    const nums = coords(d);
-    expect(Math.abs(nums[1]! - height / 2)).toBeLessThanOrEqual(2);
-    expect(Math.abs(nums[nums.length - 1]! - height / 2)).toBeLessThanOrEqual(2);
-  });
-
-  it('handles zero dimensions', () => {
-    expect(squigglePath('x', { width: 0, height: 12 })).toBe('');
-    expect(squigglePath('x', { width: 100, height: 0 })).toBe('');
-    expect(squigglePath('x', { width: Number.NaN, height: 12 })).toBe('');
-  });
-});
 
 describe('envelopePath', () => {
   const peaks = Float32Array.from([-0.2, 0.3, -0.8, 0.9, -0.5, 0.6, -0.1, 0.15]);

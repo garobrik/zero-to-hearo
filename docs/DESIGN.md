@@ -8,8 +8,8 @@ no chrome.
 ## 1. The three laws
 
 1. **No chrome.** No border-radius, no box-shadow, no background fills, no cards, no
-   gradients. `border-radius: 0` globally. Structure comes from type, space, 1px rules and
-   hand-drawn squiggles.
+   gradients. `border-radius: 0` globally. Structure comes from type and space — no rules
+   at all, and no decorative squiggles.
 2. **No greys.** There is no muted-text token. De-emphasis is done with *italic* type and
    with **opacity on currentColor** (this app's one deliberate extension — a scrubber needs
    a played/unplayed distinction that a real print page never needed).
@@ -24,7 +24,7 @@ no chrome.
   --bg: #fbf8f5;          /* cream */
   --fg: #111400;          /* near-black olive */
   --rule: 3px;            /* the only border weight in the design */
-  --stroke: 2.5px;        /* noodle stroke */
+  --stroke: 2px;          /* waveform stroke */
   --font-body: 'Literata', ui-serif, Georgia, serif;
   --font-display: 'Fraunces', ui-serif, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -41,7 +41,7 @@ Alpha ramp (used instead of greys):
 | --- | --- |
 | primary text / active control | `1` |
 | secondary meta, inactive control | `.55` |
-| structural rules, noodle dividers | `.35` |
+| list padding, empty hints | `.35` |
 | unplayed waveform, ghost affordances | `.22` |
 
 ## 3. Type
@@ -73,23 +73,17 @@ reset `wght`). Rounded terminals are baked into the file.
 Sentence case everywhere, lowercase for labels and buttons (`library`, `add audio`,
 `speed`). Letter-spacing normal. No small caps.
 
-## 4. The noodle
+## 4. The line
 
-The site's only ornament is a hand-drawn noodle squiggle in `currentColor`
-(`fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round`).
+The site's ornament is a hand-drawn line in `currentColor`
+(`fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round`). Here it
+survives in exactly one place: **the waveform**, drawn as a stroked, slightly jittered
+amplitude envelope rather than a filled bar-graph (§6.1). It is also the app's icon.
 
-It appears here in three places:
-
-- **Row dividers** — one squiggle at each of the two zone boundaries, `preserveAspectRatio="none"`,
-  `vector-effect="non-scaling-stroke"`, `stroke-width:2.5`, `opacity:.35`,
-  `width:calc(100% - 40px)`, height 10px.
-- **The waveform itself** — the track's amplitude envelope drawn as a stroked outline, not
-  a filled bar-graph. See §6.
-- **Small dividers in the library list** between rows.
-
-Squiggle generator: seeded PRNG so each divider/waveform is stable across renders.
-Port of the site's `cyrb53(str)` hash + `mulberry32(seed)`; 5–9 cubic humps, amplitude
-jittered ±30%, endpoints allowed to drift. Deterministic for a given seed string.
+Decorative squiggles were tried and removed — row dividers, library row separators, an
+empty-state placeholder, and wavy text underlines all competed with the type at phone
+size. What is left: three zones separated by **whitespace only**, and plain 1px solid
+underlines where a control needs to announce itself. Do not reintroduce a wavy line.
 
 ## 5. Layout
 
@@ -101,10 +95,10 @@ scrolling document. Safe-area insets applied horizontally.
 │ 5/12   zero to hearo                                      │  row 1
 │        Nocturne in E-flat, Op. 9 No. 2    4:37 · m4a  library → │
 │        speed   ×0.5   ×0.75   ×1.0                        │
-│ ~~~~~~~~~~~~~~~~~~~~~~~~ noodle ~~~~~~~~~~~~~~~~~~~~~~~~~ │
+│                                                          │
 │ 5/12            −5s        ▶        +5s                   │  row 2
-│ ~~~~~~~~~~~~~~~~~~~~~~~~ noodle ~~~~~~~~~~~~~~~~~~~~~~~~~ │
-│ 2/12   0:42.3  ~~~~~~~~waveform~~~~~~~~  4:37             │  row 3
+│                                                          │
+│ 2/12   0:42.3  ─────────waveform────────  4:37            │  row 3
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -138,8 +132,8 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
 - **HUD (fine-tune)**: during a drag, the right-hand timecode is replaced by
   `fine ×0.04` (italic, `opacity:.55`) with no layout shift. Below `×0.35` it shows
   "fine"; at/above `×0.35` it shows the normal duration.
-- Empty state: a flat squiggle across the canvas at `alpha .22`, plus centred italic
-  `add audio to begin` (Literata italic, 15px, `.55`) — and the whole row is inert.
+- Empty state: only centred italic `add audio to begin` (Literata italic, 15px, `.55`) on
+  an otherwise blank canvas — and the whole row is inert.
 - `role="slider"`, `aria-label="playhead"`, `aria-valuemin=0`, `aria-valuemax=duration`,
   `aria-valuenow`, `aria-valuetext="0 minutes 42 seconds"`, `tabindex=0`.
   Keyboard: `←/→` ±1s, `shift+←/→` ±5s, `home/end` = start/end.
@@ -150,8 +144,7 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
 
 - **−5s / +5s**: `<button>` with text `−5s` / `+5s`, Fraunces 500,
   `clamp(20px, 5.5vh, 32px)`, `min-width:88px; min-height:88px` (invisible hit area),
-  `background:none; border:0`. On `:active` → `text-decoration: underline wavy 1.5px`
-  + `translateY(1px)`. Press-and-hold after 380ms repeats every 110ms.
+  `background:none; border:0`. On `:active` → `translateY(1px)` only; no underline. Press-and-hold after 380ms repeats every 110ms.
 - **Play/pause**: inline SVG, 3px round-cap strokes, `clamp(46px, 12vh, 76px)`.
   Play = open triangle; pause = two rounded bars. Same `:active` treatment.
   `aria-label` toggles `play`/`pause`.
@@ -165,15 +158,16 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
   lowercase, absolutely positioned at the row's top-left. Decorative only.
 - **Title line**: `flex; align-items:baseline; justify-content:space-between; gap:24px`.
   - left: track title, Fraunces 600, single line, ellipsis.
-  - right: `<button>` `library →` — Literata italic 400, 15px, `.55`, wavy underline,
+  - right: `<button>` `library →` — Literata italic 400, 15px, `.55`, **solid 1px
+    underline at offset 3px**,
     `.5rem` left margin from the meta text it follows.
   - middle-right: meta `4:37 · m4a · 6.1 MB` Literata italic, 14px, `.45`.
 - **Speed row**: `flex; align-items:baseline; gap:clamp(16px, 4vw, 36px)`.
   - `speed` label: Literata italic, 15px, `.45`.
   - three `<button role="radio">`s: `×0.5` `×0.75` `×1.0`, Fraunces 500,
     `clamp(16px, 4.4vh, 22px)`.
-    - selected: `opacity:1` + wavy underline 1.5px, offset 4px, `aria-checked=true`
-    - unselected: `opacity:.45`, no decoration, hover `.7`
+    - selected: `opacity:1`, **no underline** — opacity alone carries the state
+    - unselected: `opacity:.45`, hover `.7`, solid 1px underline on `:hover`/`:focus-visible`
   - `role="radiogroup"` with `aria-label="playback speed"`.
 
 ### 6.4 Library overlay
@@ -184,7 +178,7 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
 - Header: `library` (Fraunces 600, 26px) left; `close ×` right (Fraunces 300, 30px,
   `.55`, 44px target). Small italic subtitle: `3 pieces · 12.4 MB cached`.
 - Rows (max-width 46rem, left-aligned, `padding-block: 14px`), separated by 8px-tall
-  noodle squiggles at `.22`:
+  padding alone (`padding-block: 10px`), no rules:
   - left: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
   - second line: meta italic 14px `.45` — `4:07 · m4a · 6.1 MB · added 2 days ago`
   - right: `×` delete (Fraunces 300, 22px, `.25` → `1` on hover), 44px target.
@@ -198,7 +192,7 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
   This is the *only* boxed element in the app; it echoes the site's 3px blockquote rule.
   Beneath it, italic 13px `.45`: `mp3 · m4a · wav · ogg · flac · opus`
 - Storage line, italic 13px `.35`: `persistent storage granted` /
-  `grant persistent storage` (a wavy-underlined button).
+  `grant persistent storage` (a solid-1px-underlined button).
 - Drag-and-drop: entire window accepts `dragenter/dragover/drop`, shows a 3px solid
   inset outline frame + centred italic `drop to add` while hovering.
 
@@ -237,8 +231,8 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 
 - Every control is a real `<button>`; keyboard focus uses the UA outline with
   `outline-offset: 3px` (the site sets no custom focus ring and neither do we).
-- `:active` states are the only "animation": a 1px downward shift and a wavy underline
-  appearing. No fades, no easing.
+- `:active` states are the only "animation": a 1px downward shift. No fades, no easing.
+- Underlines are **solid, 1px, `currentColor`, offset 3px** — never wavy.
 - `prefers-reduced-motion` changes nothing because nothing moves.
 - Haptics (`navigator.vibrate(8)`) on speed change, seek detents and library load — only
   where supported and never on scrub start (it would fire constantly).

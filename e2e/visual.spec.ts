@@ -94,7 +94,15 @@ test('library with three tracks', async ({ page }) => {
   await boot(page);
   await importFiles(page, [TONE, SECOND, THIRD]);
   await expect(page.locator('.lib-row')).toHaveCount(3);
-  await expect(page.locator('.lib-sep')).toHaveCount(2);
+  // rows are separated by padding alone now, so assert they breathe and never collide
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('.lib-row')].map((row) => {
+      const box = row.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height };
+    }),
+  );
+  expect(rows.every((row) => row.height >= 44)).toBe(true);
+  expect(rows.slice(1).every((row, i) => row.top >= rows[i]!.bottom - 0.5)).toBe(true);
   await shot(page, 'library');
 });
 

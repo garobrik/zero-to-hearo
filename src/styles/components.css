@@ -80,9 +80,8 @@
   opacity: 0.55;
   white-space: nowrap;
   text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .empty-hint {
@@ -150,9 +149,8 @@
 .speed.is-selected {
   opacity: 1;
   text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .speed:disabled {
@@ -187,10 +185,6 @@
 .skip:active:not(:disabled),
 .play:active:not(:disabled) {
   transform: translateY(1px);
-  text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 6px;
 }
 
 .play svg {
@@ -262,35 +256,6 @@
 
 .scrub.is-empty .wave {
   cursor: default;
-}
-
-.noodle-divider {
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: calc(100% - 40px);
-  height: 12px;
-  opacity: 0.25;
-  overflow: visible;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.divider-1 {
-  top: 41.667%;
-}
-
-.divider-2 {
-  top: 83.333%;
-}
-
-.noodle-divider path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
 }
 
 .library {
@@ -385,6 +350,7 @@
   gap: 10px;
   flex: 0 0 auto;
   width: 100%;
+  padding-block: 9px;
 }
 
 .lib-load {
@@ -451,30 +417,8 @@
   font-size: 14px;
   opacity: 1;
   text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 4px;
-}
-
-.lib-sep {
-  flex: 0 0 auto;
-  display: block;
-  width: calc(100% - 40px);
-  height: 10px;
-  margin: 0 auto;
-  opacity: 0.22;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.lib-sep path,
-.lib-foot-sep path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: var(--stroke);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .lib-empty {
@@ -511,17 +455,8 @@
   flex: 0 0 auto;
   position: relative;
   background: var(--bg);
+  padding-top: 8px;
   padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
-}
-
-.lib-foot-sep {
-  display: block;
-  width: calc(100% - 40px);
-  height: 10px;
-  margin: 0 auto 4px;
-  opacity: 0.35;
-  overflow: visible;
-  pointer-events: none;
 }
 
 .lib-add-row {
@@ -573,8 +508,7 @@
   font: inherit;
   opacity: 0.55;
   text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-thickness: 1.5px;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
@@ -583,10 +517,18 @@
 }
 
 @media (min-width: 60rem) {
-  .lib-row,
-  .lib-sep {
+  .lib-row {
     max-width: 46rem;
   }
+}
+
+.lib-foot::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.12;
 }
 
 .dropzone {
