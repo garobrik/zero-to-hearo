@@ -171,7 +171,8 @@ README + `docs/` polish. Commit screenshots.
 
 ## Out of scope for v1 (designed for, not built)
 
-YouTube/Spotify import → `docs/research/youtube-spotify.md`. The store already keys tracks by
+YouTube/Spotify import — extraction is impossible, capture is not: `docs/research/youtube-spotify.md`
+and `docs/research/audio-capture.md`. The store already keys tracks by
 `id` + `source`, so a remote provider can add records without touching the player.
 Stem splitting → `docs/research/stem-splitting.md`; the engine boundary (`load(AudioBuffer)`)
 is where a stem selector slots in.

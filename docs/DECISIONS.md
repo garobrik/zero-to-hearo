@@ -131,6 +131,26 @@ The app never scrolls. That is asserted in the e2e suite at two viewport sizes, 
   independent pitch. Architecture: a provider interface (`resolve`/`search`/`fetchAudio`) +
   `getCapabilities()` so the UI disables what a source can't do, plus an optional
   bring-your-own yt-dlp gateway. See `docs/research/youtube-spotify.md`.
+- **Capture instead of extract — the better answer.** Asking "can we *capture* what is already
+  playing?" rather than "can we *download* it?" changes the feasibility entirely. A *static
+  page* can do it today on desktop Chromium: `getDisplayMedia({audio:true})` + "share tab
+  audio" on macOS/Linux, or the whole system mix on Windows (Linux needs a Chromium feature
+  flag; Firefox and Safari give nothing). Record into an AudioWorklet, concatenate PCM, and
+  the existing pipeline takes it from there — the file never comes from a third party. Costs:
+  real-time only (a 4-minute song takes 4 minutes), EME/DRM tabs may yield silence (detect it
+  with a live meter instead of promising success), and the tab picker is a few taps of
+  friction. Mobile web is a dead end: Safari's `getDisplayMedia` is video-only and Chrome
+  Android has no usable audio capture. Natively it is possible — iOS 27's ScreenCaptureKit
+  delivers other apps' audio to a real app (never to Safari), and Android's
+  `AudioPlaybackCapture` works for apps that don't opt out (Spotify 9.1.88+ opts out). The
+  other zero-install path is "record it yourself and drop the file" — `pw-record
+  --target=<sink>.monitor` on Linux, BlackHole on macOS, OBS on Windows — because browsers
+  deliberately refuse to enumerate PulseAudio/PipeWire monitor sources (verified: a monitor
+  sink is invisible to `enumerateDevices()`). See `docs/research/audio-capture.md`.
+- **Live slow-down of a captured stream.** Not possible in one step: Signalsmith ignores
+  `input`/`rate` when processing live input. The workable shape is capture → `addBuffers()`
+  every ~250 ms → play from a fixed offset behind the write head, which is 2–4 s behind live
+  and is also the right feel for "hear it, then loop it slower".
 - **Stem splitting.** "How small can it get" has a concrete answer: SCNet-S at **12.9 MB int8**
   for four stems, ~9 dB SDR — smaller *and* better than htdemucs (91 MB, 7.5 dB), which cannot
   fit an iPhone's 2048 MiB WebContent budget at all. Path: STFT phase-cancel (0 bytes) →
