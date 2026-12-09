@@ -161,4 +161,14 @@ The app never scrolls. That is asserted in the e2e suite at two viewport sizes, 
   (`load(AudioBuffer)`) is where a stem selector lands.
 - A/B loop points: the stretcher supports `loopStart`/`loopEnd` natively; only the UI is
   missing.
+- **Notes on demand.** "Show me the notes in this moment" is buildable as a sketch, not as
+  truth. Tier 0 is 0 KB: chroma/YIN over the existing `AnalyserNode`, which gives 12 pitch
+  classes and onsets and is the only thing fast enough to be live. Tier 1 is Basic Pitch
+  (Apache-2.0 package, NC-trained weights — fine for free use, needs advice before
+  monetising): ~0.3–0.5 MB lazy, sub-second for a 5 s window on a desktop, 4–6 s on a phone,
+  and honest only on solo material — piano F-measure without offsets .71, *with* offsets .11,
+  dense mix F1 .06. So the UI draws an activation heatmap with note names rather than a
+  confident piano roll, and the window is an explicit action with progress and cancel, never a
+  live mirror. Deferred deliberately: MIDI export is ~120 lines, but exporting notes with wrong
+  offsets overpromises. See `docs/research/audio-to-midi.md`.
 - Independent pitch shift: `schedule({semitones})` already works; no UI.

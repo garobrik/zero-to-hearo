@@ -175,4 +175,6 @@ YouTube/Spotify import — extraction is impossible, capture is not: `docs/resea
 and `docs/research/audio-capture.md`. The store already keys tracks by
 `id` + `source`, so a remote provider can add records without touching the player.
 Stem splitting → `docs/research/stem-splitting.md`; the engine boundary (`load(AudioBuffer)`)
-is where a stem selector slots in.
+is where a stem selector slots in. Audio→MIDI → `docs/research/audio-to-midi.md`; the seam is
+`transcribe(blob, startSec, endSec) → Note[]`, re-decoding the stored blob into a 22.05 kHz
+offline context rather than keeping a second decoded copy in memory.
