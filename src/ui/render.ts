@@ -23,7 +23,7 @@ export function shortMime(mime: string): string {
   return MIME_LABELS[key] ?? key.split('/')[1] ?? 'audio';
 }
 
-function spokenTime(sec: number): string {
+export function spokenTime(sec: number): string {
   const whole = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
   const h = Math.floor(whole / 3600);
   const m = Math.floor((whole % 3600) / 60);
@@ -43,6 +43,33 @@ export function trackOf(state: AppState): TrackRecord | null {
   return state.tracks.find((t) => t.id === state.currentId) ?? null;
 }
 
+export interface PositionSource {
+  duration(): number;
+  position(): number;
+}
+
+export function writtenPosition(state: AppState, engine: PositionSource | null): number {
+  const track = trackOf(state);
+  if (!track) return 0;
+  if (engine && engine.duration() > 0) {
+    return clamp(engine.position(), 0, track.durationSec);
+  }
+  return clamp(state.position, 0, track.durationSec);
+}
+
+export function progressAt(position: number, duration: number): number {
+  if (!(duration > 0)) return 0;
+  return clamp(position / duration, 0, 1);
+}
+
+export function setSliderAria(refs: ShellRefs, position: number, duration: number): void {
+  refs.canvas.setAttribute('aria-valuemin', '0');
+  refs.canvas.setAttribute('aria-valuemax', String(duration));
+  refs.canvas.setAttribute('aria-valuenow', String(Math.round(position * 100) / 100));
+  refs.canvas.setAttribute('aria-valuetext', spokenTime(position));
+  refs.canvas.setAttribute('aria-disabled', String(duration <= 0));
+}
+
 export function fineLabel(fine: number): string {
   if (fine < 0.35) return 'fine';
   return `×${fine.toFixed(2)}`;
@@ -52,7 +79,7 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
   const track = trackOf(state);
   const loaded = track !== null;
   const duration = track?.durationSec ?? 0;
-  const position = loaded ? clamp(state.position, 0, duration) : 0;
+  const position = writtenPosition(state, null);
 
   refs.title.textContent = track?.title ?? 'nothing loaded';
   const notice = state.error ?? state.loading;
@@ -80,8 +107,9 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
   });
 
   refs.skipBack.disabled = !loaded;
-  refs.play.disabled = !loaded;
   refs.skipFwd.disabled = !loaded;
+  refs.play.disabled = false;
+  refs.play.classList.toggle('is-empty', !loaded);
   refs.play.dataset.state = state.playing ? 'playing' : 'paused';
   refs.play.setAttribute('aria-label', state.playing ? 'pause' : 'play');
   refs.play.setAttribute('aria-pressed', String(state.playing));
@@ -97,9 +125,5 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
     refs.total.classList.remove('is-hud');
   }
 
-  refs.canvas.setAttribute('aria-valuemin', '0');
-  refs.canvas.setAttribute('aria-valuemax', String(duration));
-  refs.canvas.setAttribute('aria-valuenow', String(Math.round(position * 100) / 100));
-  refs.canvas.setAttribute('aria-valuetext', spokenTime(position));
-  refs.canvas.setAttribute('aria-disabled', String(!loaded));
+  setSliderAria(refs, position, duration);
 }

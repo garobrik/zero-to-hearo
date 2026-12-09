@@ -7,13 +7,16 @@ import { wavBlob } from './audio/wav';
 import { openLibrary as openTrackLibrary } from './lib/library';
 import type { Library } from './lib/library';
 import { extractPeaks } from './lib/peaks';
+import { titleFromFileName } from './lib/trackTitle';
 import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
+import { haptic } from './ui/dom';
+import { mountLibrary } from './ui/library';
 import { createPlayhead } from './ui/playhead';
+import { renderFromState, trackOf, writtenPosition } from './ui/render';
 import { wireScrubber } from './ui/scrubber';
 import type { Scrubber } from './ui/scrubber';
-import { renderFromState, trackOf } from './ui/render';
 import { mountShell } from './ui/shell';
 import type { ShellRefs } from './ui/shell';
 import { wireTransport } from './ui/transport';
@@ -81,11 +84,31 @@ function demoRecord(): TrackRecord {
   };
 }
 
+const MIME_BY_EXT: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/opus',
+  flac: 'audio/flac',
+  aac: 'audio/aac',
+};
+
+function mimeOf(file: File): string {
+  if (file.type) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return MIME_BY_EXT[extension] ?? 'audio/unknown';
+}
+
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
+
+const MAX_IMPORT_SECONDS = 12 * 60;
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('#app is missing');
@@ -99,12 +122,13 @@ const store = createStore(initialState());
 let engine: AudioEngine | null = null;
 let library: Library | null = null;
 let scrubber: Scrubber | null = null;
+let errorTimer = 0;
 
 const duration = (): number => trackOf(store.get())?.durationSec ?? 0;
 
 const playhead = createPlayhead({
   refs,
-  position: () => scrubber?.session()?.t ?? engine?.position() ?? store.get().position,
+  position: () => scrubber?.session()?.t ?? writtenPosition(store.get(), engine),
   duration,
   peaks: () => trackOf(store.get())?.peaks ?? null,
   seed: () => store.get().currentId ?? 'waveform',
@@ -112,15 +136,20 @@ const playhead = createPlayhead({
   active: () => store.get().playing || store.get().scrubbing,
 });
 
-store.subscribe((state) => renderFromState(refs, state));
-renderFromState(refs, store.get());
-
 function openLibrary(): void {
   store.set({ libraryOpen: true });
 }
 
 function closeLibrary(): void {
-  store.set({ libraryOpen: false });
+  store.set({ libraryOpen: false, error: null });
+}
+
+function showError(message: string): void {
+  window.clearTimeout(errorTimer);
+  store.set({ error: message, loading: null });
+  errorTimer = window.setTimeout(() => {
+    if (store.get().error === message) store.set({ error: null });
+  }, 5000);
 }
 
 const transport = wireTransport({
@@ -141,6 +170,36 @@ scrubber = wireScrubber({
   seekTo: transport.seekTo,
 });
 
+const libraryView = mountLibrary({
+  load: (id) => {
+    const record = store.get().tracks.find((track) => track.id === id);
+    if (record) void loadRecord(record);
+  },
+  remove: (id) => void removeRecord(id),
+  import: (files) => void importFiles(files),
+  close: closeLibrary,
+  persist: async () => {
+    if (library) await library.persist();
+  },
+  usage: async () => {
+    const cached = store.get().tracks.reduce((sum, track) => sum + track.bytes, 0);
+    if (!library) return { usedBytes: cached, persisted: false };
+    const usage = await library.usage();
+    return {
+      usedBytes: usage.usedBytes > 0 ? Math.min(cached, usage.usedBytes) : cached,
+      persisted: usage.persisted,
+    };
+  },
+});
+root.append(libraryView.root, libraryView.overlay);
+
+store.subscribe((state) => {
+  renderFromState(refs, state);
+  libraryView.render(state);
+});
+renderFromState(refs, store.get());
+libraryView.render(store.get());
+
 async function loadRecord(record: TrackRecord): Promise<void> {
   if (!library || !engine) return;
   store.set({ loading: `reading ${record.title}…`, error: null });
@@ -154,16 +213,107 @@ async function loadRecord(record: TrackRecord): Promise<void> {
       position: 0,
       playing: false,
       loading: null,
+      error: null,
+      scrubbing: false,
+      fine: 1,
+      libraryOpen: false,
+    });
+    playhead.kick();
+    haptic();
+  } catch {
+    showError("couldn't read that file — try mp3, m4a or wav");
+  }
+}
+
+async function removeRecord(id: string): Promise<void> {
+  if (!library) return;
+  try {
+    await library.remove(id);
+  } catch {
+    showError('could not delete that piece');
+    return;
+  }
+  const state = store.get();
+  const tracks = state.tracks.filter((track) => track.id !== id);
+  if (state.currentId === id) {
+    engine?.pause();
+    store.set({
+      tracks,
+      currentId: null,
+      position: 0,
+      playing: false,
+      loading: null,
       scrubbing: false,
       fine: 1,
     });
-    playhead.kick();
-  } catch {
-    store.set({
-      loading: null,
-      error: "couldn't read that file — try mp3, m4a or wav",
-    });
+  } else {
+    store.set({ tracks });
   }
+  playhead.kick();
+  void libraryView.refreshUsage();
+}
+
+async function importFiles(files: File[]): Promise<void> {
+  if (!library || !engine) {
+    showError('library unavailable');
+    return;
+  }
+  const single = files.length === 1 ? files[0] : null;
+  store.set({
+    loading: single ? `reading ${titleFromFileName(single.name)}…` : `reading ${files.length} files…`,
+    error: null,
+  });
+
+  const added: TrackRecord[] = [];
+  let first: { record: TrackRecord; buffer: AudioBuffer } | null = null;
+
+  for (const file of files) {
+    try {
+      const buffer = await engine.decode(await file.arrayBuffer());
+      if (buffer.duration > MAX_IMPORT_SECONDS) {
+        showError('that piece is over 12 minutes');
+        continue;
+      }
+      const record = await library.add(
+        {
+          title: titleFromFileName(file.name),
+          fileName: file.name,
+          mime: mimeOf(file),
+          bytes: file.size,
+          durationSec: buffer.duration,
+          sampleRate: buffer.sampleRate,
+          channels: buffer.numberOfChannels,
+          peaks: extractPeaks(buffer),
+        },
+        file,
+      );
+      added.push(record);
+      if (!first) first = { record, buffer };
+    } catch (error) {
+      const quota = error instanceof DOMException && error.name === 'QuotaExceededError';
+      showError(quota ? 'out of space — delete a piece first' : "couldn't read that file — try mp3, m4a or wav");
+    }
+  }
+
+  if (added.length > 0) {
+    store.set({ tracks: [...store.get().tracks, ...added], loading: null });
+  } else {
+    store.set({ loading: null });
+  }
+
+  if (first) {
+    try {
+      await engine.load(first.buffer);
+      await library.touch(first.record.id);
+      store.set({ currentId: first.record.id, position: 0, playing: false, loading: null });
+      playhead.kick();
+      haptic();
+    } catch {
+      showError("couldn't read that file — try mp3, m4a or wav");
+    }
+  }
+
+  void libraryView.refreshUsage();
 }
 
 async function bootFixture(): Promise<void> {
@@ -172,16 +322,16 @@ async function bootFixture(): Promise<void> {
   const frames = 12 * sampleRate;
   const left = new Float32Array(frames);
   const right = new Float32Array(frames);
+  const notes = [440, 660, 880];
+  const perNote = frames / notes.length;
   for (let i = 0; i < frames; i++) {
     const t = i / sampleRate;
-    left[i] =
-      0.2 * Math.sin(2 * Math.PI * 440 * t) +
-      0.16 * Math.sin(2 * Math.PI * 660 * t) +
-      0.1 * Math.sin(2 * Math.PI * 880 * t);
-    right[i] =
-      0.2 * Math.sin(2 * Math.PI * 440 * t + 0.6) +
-      0.16 * Math.sin(2 * Math.PI * 660 * t + 1.2) +
-      0.1 * Math.sin(2 * Math.PI * 880 * t + 1.8);
+    const note = Math.min(notes.length - 1, Math.floor(i / perNote));
+    const frequency = notes[note]!;
+    const local = (i - note * perNote) / perNote;
+    const envelope = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, local))), 0.55);
+    left[i] = 0.3 * envelope * Math.sin(2 * Math.PI * frequency * t);
+    right[i] = 0.3 * envelope * Math.sin(2 * Math.PI * frequency * t + 0.7);
   }
   const blob = wavBlob([left, right], sampleRate);
   const buffer = await engine.decode(await blob.arrayBuffer());
@@ -223,7 +373,7 @@ async function boot(): Promise<void> {
       playhead.kick();
     });
   } catch {
-    store.set({ error: 'audio unavailable in this browser' });
+    showError('audio unavailable in this browser');
   }
 
   if (fixtureMode) {
@@ -245,7 +395,7 @@ async function boot(): Promise<void> {
     const recent = tracks[0];
     if (recent) await loadRecord(recent);
   } catch {
-    store.set({ error: 'could not open the library' });
+    showError('could not open the library');
   }
   playhead.kick();
 }

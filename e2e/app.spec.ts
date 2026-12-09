@@ -386,3 +386,252 @@ test('the wheel seeks in the same incremental model', async ({ page }) => {
   expect((await read(page)).position).toBeGreaterThan(0);
   await expectClean(booted);
 });
+
+async function bootApp(page: Page, url = '/'): Promise<Boot> {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('requestfailed', (request) => failed.push(request.url()));
+  page.on('response', (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => Boolean(window.__zth), undefined, { timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+  return { errors, failed };
+}
+
+async function importTone(page: Page): Promise<void> {
+  await page.locator('.lib-open').click();
+  await page.locator('.library input[type="file"]').setInputFiles('e2e/.tmp/tone-12s.wav');
+  await expect(page.locator('.lib-row')).toHaveCount(1);
+  await expect.poll(async () => (await read(page)).duration).toBeGreaterThan(11.9);
+}
+
+test('importing a wav shows the title, adds a row and survives a reload', async ({ page }) => {
+  const booted = await bootApp(page);
+  await expect(page.locator('.title')).toHaveText('nothing loaded');
+
+  await importTone(page);
+  await expect(page.locator('.lib-row-title')).toHaveText('tone-12s');
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  await expect(page.locator('.time.total')).toHaveText('0:12');
+  await expect(page.locator('.library')).toBeVisible();
+  await expect(page.locator('.lib-row-meta')).toContainText('0:12 · wav ·');
+
+  await page.locator('.lib-close').click();
+  await expect(page.locator('.library')).toBeHidden();
+
+  await page.reload();
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 11.9, undefined, {
+    timeout: 30_000,
+  });
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  await expect(page.locator('.time.total')).toHaveText('0:12');
+  await page.locator('.lib-open').click();
+  await expect(page.locator('.lib-row')).toHaveCount(1);
+  await expect(page.locator('.lib-row-title')).toHaveText('tone-12s');
+
+  await expectClean(booted);
+});
+
+test('delete takes two taps, removes the row and survives a reload', async ({ page }) => {
+  const booted = await bootApp(page);
+  await importTone(page);
+  await page.locator('.lib-close').click();
+
+  await page.locator('.lib-open').click();
+  const del = page.locator('.lib-del');
+  await del.click();
+  await expect(del).toHaveText('delete');
+  await expect(del).toHaveClass(/is-armed/);
+  await page.waitForTimeout(3200);
+  await expect(del).toHaveText('×');
+  await expect(del).not.toHaveClass(/is-armed/);
+
+  await del.click();
+  await expect(del).toHaveText('delete');
+  await del.click();
+  await expect(page.locator('.lib-row')).toHaveCount(0);
+  await expect(page.locator('.title')).toHaveText('nothing loaded');
+  await expect(page.locator('.time.total')).toHaveText('0:00');
+
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.__zth), undefined, { timeout: 30_000 });
+  await expect(page.locator('.title')).toHaveText('nothing loaded');
+  await page.locator('.lib-open').click();
+  await expect(page.locator('.lib-row')).toHaveCount(0);
+  await expect(page.locator('.lib-empty-title')).toHaveText('no audio yet');
+
+  await expectClean(booted);
+});
+
+test('the library opens from the link, the title and the l key, and closes three ways', async ({
+  page,
+}) => {
+  const booted = await bootApp(page);
+  const library = page.locator('.library');
+
+  await page.keyboard.press('l');
+  await expect(library).toBeVisible();
+  await expect(page.locator('.lib-open')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(library).toBeHidden();
+  await expect(page.locator('.lib-open')).toHaveAttribute('aria-expanded', 'false');
+
+  await page.locator('.lib-open').click();
+  await expect(library).toBeVisible();
+  await page.locator('.lib-close').click();
+  await expect(library).toBeHidden();
+
+  await page.locator('.title').click();
+  await expect(library).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(library).toBeHidden();
+  await expect(page.locator('.play')).toHaveClass(/is-empty/);
+  await page.locator('.play').click();
+  await expect(library).toBeVisible();
+  await expect(page.locator('.lib-empty-title')).toHaveText('no audio yet');
+  await expect(page.locator('.lib-storage')).toContainText('cached');
+  const storage = await page.locator('.lib-storage').innerText();
+  if (!storage.includes('persistent storage granted')) {
+    await expect(page.locator('.lib-persist')).toHaveText('grant persistent storage');
+  }
+  await expect(page.locator('.lib-add')).toHaveText('add audio files');
+  await expectClean(booted);
+});
+
+test('loading a row closes the sheet and the play button starts that track', async ({ page }) => {
+  const booted = await bootApp(page);
+  await importTone(page);
+  await page.locator('.lib-close').click();
+  await page.reload();
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 11.9, undefined, {
+    timeout: 30_000,
+  });
+  await page.locator('.lib-open').click();
+  await expect(page.locator('.library')).toBeVisible();
+  await page.locator('.lib-load').click();
+  await expect(page.locator('.library')).toBeHidden();
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  await page.locator('.play').click();
+  await expect(page.locator('.play')).toHaveAttribute('data-state', 'playing');
+  await page.waitForTimeout(300);
+  expect((await read(page)).position).toBeGreaterThan(0.1);
+  await page.locator('.play').click();
+  await expectClean(booted);
+});
+
+async function loadedTrack(page: Page): Promise<void> {
+  await importTone(page);
+  await page.locator('.lib-close').click();
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  await expect.poll(async () => (await read(page)).duration).toBeGreaterThan(11.9);
+}
+
+test.describe('screens', () => {
+  test('loaded', async ({ page }) => {
+    const booted = await bootApp(page);
+    await loadedTrack(page);
+    const box = await canvasBox(page);
+    await page.mouse.click(box.x + box.width * 0.38, box.y + box.height / 2);
+    await expect(page.locator('.time.elapsed')).toHaveText('0:04');
+    await settle(page);
+    await page.screenshot({ path: 'screenshots/loaded.png' });
+    await expectClean(booted);
+  });
+
+  test('scrubbing with the HUD visible', async ({ page }) => {
+    const booted = await bootApp(page);
+    await loadedTrack(page);
+    const box = await canvasBox(page);
+    const y = box.y + box.height / 2;
+    await page.mouse.click(box.x + box.width * 0.5, y);
+    await page.mouse.move(box.x + 120, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 180, y - 200, { steps: 12 });
+    await expect(page.locator('.time.total')).toHaveText('fine');
+    await page.screenshot({ path: 'screenshots/scrubbing.png' });
+    await page.mouse.up();
+    await expect(page.locator('.time.total')).toHaveText('0:12');
+    await expectClean(booted);
+  });
+
+  test('library with rows', async ({ page }) => {
+    const booted = await bootApp(page);
+    await page.locator('.lib-open').click();
+    await page
+      .locator('.library input[type="file"]')
+      .setInputFiles(['e2e/.tmp/tone-12s.wav', 'e2e/.tmp/second-tone.wav']);
+    await expect(page.locator('.lib-row')).toHaveCount(2);
+    await expect(page.locator('.lib-sep')).toHaveCount(1);
+    await page.screenshot({ path: 'screenshots/library.png' });
+    await expectClean(booted);
+  });
+
+  test('library empty', async ({ page }) => {
+    const booted = await bootApp(page);
+    await page.locator('.lib-open').click();
+    await expect(page.locator('.lib-empty-title')).toBeVisible();
+    await page.screenshot({ path: 'screenshots/library-empty.png' });
+    await expectClean(booted);
+  });
+});
+
+test.describe('dark screen', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('dark', async ({ page }) => {
+    const booted = await bootApp(page);
+    await loadedTrack(page);
+    const box = await canvasBox(page);
+    await page.mouse.click(box.x + box.width * 0.38, box.y + box.height / 2);
+    await settle(page);
+    await page.screenshot({ path: 'screenshots/dark.png' });
+    await expectClean(booted);
+  });
+});
+
+test.describe('wide screen', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+
+  test('wide', async ({ page }) => {
+    const booted = await bootApp(page);
+    await loadedTrack(page);
+    const box = await canvasBox(page);
+    await page.mouse.click(box.x + box.width * 0.38, box.y + box.height / 2);
+    await settle(page);
+    await page.screenshot({ path: 'screenshots/wide.png' });
+    await expectClean(booted);
+  });
+});
+
+test.describe('portrait screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  test('portrait', async ({ page }) => {
+    const booted = await bootApp(page, '/?demo=1');
+    await expect(page.locator('#rotate')).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: 'screenshots/portrait.png' });
+    await expectClean(booted);
+  });
+});
+
+test('the track ends by pausing, parking at the duration and swapping the icon', async ({
+  page,
+}) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(11.4));
+  await expect.poll(async () => (await read(page)).position).toBeGreaterThanOrEqual(11.3);
+  await page.locator('.play').click();
+  await expect(page.locator('.play')).toHaveAttribute('data-state', 'playing');
+  await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused', { timeout: 5_000 });
+  await expect(page.locator('.play')).toHaveAttribute('aria-label', 'play');
+  const ended = await read(page);
+  expect(ended.playing).toBe(false);
+  expect(ended.position).toBeGreaterThanOrEqual(11.95);
+  expect(ended.position).toBeLessThanOrEqual(12.05);
+  await expect(page.locator('.time.elapsed')).toHaveText('0:12');
+  await expectClean(booted);
+});
