@@ -216,3 +216,173 @@ test('the fixture boots with the stretch engine and a twelve second track', asyn
   await expect(page.locator('.time.total')).toHaveText('0:12');
   await expectClean(booted);
 });
+
+async function canvasBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await page.locator('canvas.wave').boundingBox();
+  if (!box) throw new Error('missing waveform canvas');
+  return box;
+}
+
+async function drag(page: Page, box: { x: number; y: number; width: number; height: number }): Promise<void> {
+  await page.mouse.move(box.x + 40, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 240, box.y + box.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+test('coarse scrub: a 200 px horizontal drag moves at least 8 s', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  const box = await canvasBox(page);
+  const before = (await read(page)).position;
+
+  await drag(page, box);
+  const after = (await read(page)).position;
+  const delta = after - before;
+  console.log(`[scrub] coarse delta=${delta.toFixed(3)}s`);
+  expect(delta).toBeGreaterThanOrEqual(7.9);
+
+  await expectClean(booted);
+});
+
+test('fine scrub: the same drag raised 200 px is at least five times finer', async ({ page }) => {
+  const booted = await boot(page);
+  const box = await canvasBox(page);
+  const y = box.y + box.height / 2;
+
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  await drag(page, box);
+  const coarse = (await read(page)).position;
+
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  await page.mouse.move(box.x + 40, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, y - 200, { steps: 12 });
+  await page.mouse.move(box.x + 240, y - 200, { steps: 12 });
+  await page.mouse.up();
+  const fine = (await read(page)).position;
+  const ratio = coarse / fine;
+  console.log(`[scrub] coarse=${coarse.toFixed(3)}s fine=${fine.toFixed(3)}s ratio=${ratio.toFixed(2)}`);
+  expect(fine).toBeLessThanOrEqual(coarse / 5);
+  expect(fine).toBeGreaterThan(0);
+
+  await expectClean(booted);
+});
+
+test('a vertical-only drag does not move the playhead', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(3));
+  const box = await canvasBox(page);
+  const y = box.y + box.height / 2;
+  const before = (await read(page)).position;
+
+  await page.mouse.move(box.x + 120, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, y - 200, { steps: 12 });
+  await page.mouse.move(box.x + 120, y, { steps: 12 });
+  await page.mouse.up();
+  const after = (await read(page)).position;
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(0.05);
+  await expect(page.locator('.time.elapsed')).toHaveText('0:03');
+
+  await expectClean(booted);
+});
+
+test('a tap jumps to that fraction of the track', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  const position = (await read(page)).position;
+  expect(Math.abs(position - 9)).toBeLessThanOrEqual(1);
+  await expect(page.locator('.time.elapsed')).toHaveText(/^0:0[89]$/);
+  await expectClean(booted);
+});
+
+test('the fine HUD appears mid-drag and shows centiseconds', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  const box = await canvasBox(page);
+  const y = box.y + box.height / 2;
+
+  await page.mouse.move(box.x + 100, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, y - 200, { steps: 12 });
+  await expect(page.locator('.scrub')).toHaveClass(/is-scrubbing/);
+  await expect(page.locator('.time.total')).toHaveText('fine');
+  await expect(page.locator('.time.elapsed')).toHaveText(/^\d+:\d\d\.\d\d$/);
+  await page.mouse.up();
+  await expect(page.locator('.scrub')).not.toHaveClass(/is-scrubbing/);
+  await expect(page.locator('.time.total')).toHaveText('0:12');
+
+  await expectClean(booted);
+});
+
+test('paused scrubbing only moves the visual playhead until release', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(2));
+  const box = await canvasBox(page);
+  const y = box.y + box.height / 2;
+
+  await page.mouse.move(box.x + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 160, y, { steps: 8 });
+  const engineMid = (await read(page)).position;
+  expect(Math.abs(engineMid - 2)).toBeLessThanOrEqual(0.05);
+  await expect(page.locator('.time.elapsed')).not.toHaveText('0:02');
+  await page.mouse.up();
+  expect((await read(page)).position).toBeGreaterThan(5);
+  await expectClean(booted);
+});
+
+test('scrubbing while playing seeks the audio live', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  await page.locator('.play').click();
+  await page.waitForTimeout(200);
+  const box = await canvasBox(page);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 60, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) {
+    await page.mouse.move(box.x + 60 + i * 20, y);
+    await page.waitForTimeout(40);
+  }
+  const mid = (await read(page)).position;
+  expect(mid).toBeGreaterThan(2.5);
+  await page.mouse.up();
+  const released = (await read(page)).position;
+  expect(released).toBeGreaterThan(4.5);
+  expect((await read(page)).playing).toBe(true);
+  await expect(page.locator('.play')).toHaveAttribute('data-state', 'playing');
+  await expectClean(booted);
+});
+
+test('the slider keyboard moves one second, five with shift, and jumps home', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  await page.locator('canvas.wave').focus();
+
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await read(page)).position).toBeGreaterThanOrEqual(0.95);
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(async () => (await read(page)).position).toBeGreaterThanOrEqual(5.95);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await read(page)).position).toBeLessThanOrEqual(0.02);
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await read(page)).position).toBeGreaterThanOrEqual(11.9);
+
+  await expectClean(booted);
+});
+
+test('the wheel seeks in the same incremental model', async ({ page }) => {
+  const booted = await boot(page);
+  await page.evaluate(() => window.__zthEngine?.seek(0));
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(100, 0);
+  expect((await read(page)).position).toBeGreaterThan(0);
+  await expectClean(booted);
+});

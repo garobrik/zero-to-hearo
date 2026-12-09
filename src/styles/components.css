@@ -210,7 +210,7 @@
 
 .time {
   flex: 0 0 auto;
-  min-width: 5.4ch;
+  min-width: 6ch;
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 400;

@@ -11,6 +11,8 @@ import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
 import { createPlayhead } from './ui/playhead';
+import { wireScrubber } from './ui/scrubber';
+import type { Scrubber } from './ui/scrubber';
 import { renderFromState, trackOf } from './ui/render';
 import { mountShell } from './ui/shell';
 import type { ShellRefs } from './ui/shell';
@@ -96,12 +98,13 @@ const refs: ShellRefs = mountShell(root);
 const store = createStore(initialState());
 let engine: AudioEngine | null = null;
 let library: Library | null = null;
+let scrubber: Scrubber | null = null;
 
 const duration = (): number => trackOf(store.get())?.durationSec ?? 0;
 
 const playhead = createPlayhead({
   refs,
-  position: () => engine?.position() ?? store.get().position,
+  position: () => scrubber?.session()?.t ?? engine?.position() ?? store.get().position,
   duration,
   peaks: () => trackOf(store.get())?.peaks ?? null,
   seed: () => store.get().currentId ?? 'waveform',
@@ -127,6 +130,15 @@ const transport = wireTransport({
   playhead,
   duration,
   openLibrary,
+});
+
+scrubber = wireScrubber({
+  refs,
+  store,
+  engine: () => engine,
+  duration,
+  playhead,
+  seekTo: transport.seekTo,
 });
 
 async function loadRecord(record: TrackRecord): Promise<void> {
