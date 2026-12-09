@@ -115,3 +115,116 @@ const fontLoads = Promise.all([
   document.fonts.load('italic 16px Literata'),
 ]);
 fontLoads.then(redraw).catch(() => undefined);
+
+// Phase 3 audio fixture for e2e. Phase 4 replaces this block.
+async function bootAudioFixture(): Promise<void> {
+  const { createEngine } = await import('./audio/engine');
+  const { wavBlob } = await import('./audio/wav');
+  const { installQa } = await import('./qa');
+
+  const sampleRate = 44100;
+  const frames = 12 * sampleRate;
+  const left = new Float32Array(frames);
+  const right = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    const t = i / sampleRate;
+    left[i] =
+      0.2 * Math.sin(2 * Math.PI * 440 * t) +
+      0.16 * Math.sin(2 * Math.PI * 660 * t) +
+      0.1 * Math.sin(2 * Math.PI * 880 * t);
+    right[i] =
+      0.2 * Math.sin(2 * Math.PI * 440 * t + 0.6) +
+      0.16 * Math.sin(2 * Math.PI * 660 * t + 1.2) +
+      0.1 * Math.sin(2 * Math.PI * 880 * t + 1.8);
+  }
+
+  const blob = wavBlob([left, right], sampleRate);
+  const engine = await createEngine();
+  const buffer = await engine.decode(await blob.arrayBuffer());
+  const fixturePeaks = peaksOf(buffer);
+  await engine.load(buffer);
+
+  function peaksOf(source: AudioBuffer): Float32Array {
+    const buckets = 2048;
+    const peaks = new Float32Array(buckets * 2);
+    const step = Math.max(1, Math.floor(source.length / (buckets * 8)));
+    for (let b = 0; b < buckets; b++) {
+      const start = Math.floor((b * source.length) / buckets);
+      const end = Math.min(source.length, Math.floor(((b + 1) * source.length) / buckets));
+      let low = 0;
+      let high = 0;
+      for (let c = 0; c < source.numberOfChannels; c++) {
+        const data = source.getChannelData(c);
+        for (let i = start; i < end; i += step) {
+          const value = data[i] ?? 0;
+          if (value < low) low = value;
+          if (value > high) high = value;
+        }
+      }
+      peaks[b * 2] = low;
+      peaks[b * 2 + 1] = high;
+    }
+    return peaks;
+  }
+
+  const fixture: RenderState = {
+    tracks: [
+      {
+        id: 'fixture',
+        title: 'fixture · 12 s tones',
+        mime: 'audio/wav',
+        bytes: blob.size,
+        durationSec: engine.duration(),
+        peaks: fixturePeaks,
+      },
+    ],
+    currentId: 'fixture',
+    position: 0,
+    playing: false,
+    rate: 1,
+    scrubbing: false,
+    libraryOpen: false,
+  };
+
+  const draw = (): void => renderFromState(refs, fixture);
+  draw();
+  wave.peaks = fixturePeaks;
+  wave.progress = 0;
+  redraw();
+
+  refs.play.addEventListener('click', () => {
+    if (engine.isPlaying()) engine.pause();
+    else engine.play();
+    fixture.playing = engine.isPlaying();
+    fixture.position = engine.position();
+    draw();
+  });
+
+  engine.onEnd(() => {
+    fixture.playing = false;
+    fixture.position = engine.position();
+    draw();
+  });
+
+  const setRate = engine.setRate.bind(engine);
+  engine.setRate = (value: number): void => {
+    setRate(value);
+    fixture.rate = value as RenderState['rate'];
+    draw();
+  };
+
+  installQa({
+    engine: () => engine,
+    state: () => ({
+      trackId: fixture.currentId,
+      playing: engine.isPlaying(),
+      rate: fixture.rate,
+    }),
+  });
+
+  window.__zthEngine = engine;
+}
+
+if (new URLSearchParams(window.location.search).get('fixture') === '1') {
+  void bootAudioFixture();
+}

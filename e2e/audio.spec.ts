@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+
+test.beforeAll(async () => {
+  await mkdir('screenshots', { recursive: true });
+});
+
+interface Probe {
+  position: number;
+  duration: number;
+  playing: boolean;
+  rate: number;
+  trackId: string | null;
+  kind: string;
+  peak: number;
+}
+
+async function read(page: Page): Promise<Probe> {
+  return page.evaluate(() => ({
+    position: window.__zth?.position() ?? -1,
+    duration: window.__zth?.duration() ?? -1,
+    playing: window.__zth?.playing() ?? false,
+    rate: window.__zth?.rate() ?? 0,
+    trackId: window.__zth?.trackId() ?? null,
+    kind: window.__zth?.engineKind() ?? 'none',
+    peak: window.__zth?.peak() ?? 0,
+  }));
+}
+
+test('the stretch engine plays, stretches and reports a real signal', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const failed: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('requestfailed', (request) => failed.push(request.url()));
+  page.on('response', (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
+
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  await page.evaluate(() => document.fonts.ready);
+
+  const loaded = await read(page);
+  expect(Math.abs(loaded.duration - 12)).toBeLessThanOrEqual(0.05);
+  expect(loaded.trackId).toBe('fixture');
+  expect(loaded.kind).toBe('stretch');
+  await page.screenshot({ path: 'screenshots/fixture-audio.png' });
+
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  await page.waitForFunction(() => (window.__zth?.position() ?? 0) > 0.05, undefined, {
+    timeout: 5_000,
+  });
+  await expect
+    .poll(async () => (await read(page)).peak, { timeout: 3_000 })
+    .toBeGreaterThan(0.02);
+
+  const beforeOne = (await read(page)).position;
+  await page.waitForTimeout(500);
+  const afterOne = (await read(page)).position;
+  const deltaOne = afterOne - beforeOne;
+  const peakPlaying = (await read(page)).peak;
+  expect(Math.abs(deltaOne - 0.5)).toBeLessThanOrEqual(0.12);
+
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  await page.waitForTimeout(200);
+  const peakPaused = (await read(page)).peak;
+  expect(peakPaused).toBe(0);
+
+  await page.evaluate(() => window.__zthEngine?.setRate(0.5));
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  const beforeHalf = (await read(page)).position;
+  await page.waitForTimeout(500);
+  const afterHalf = (await read(page)).position;
+  const deltaHalf = afterHalf - beforeHalf;
+  expect(Math.abs(deltaHalf - 0.25)).toBeLessThanOrEqual(0.1);
+
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  await page.evaluate(() => window.__zthEngine?.seek(6));
+  const sought = (await read(page)).position;
+  expect(Math.abs(sought - 6)).toBeLessThanOrEqual(0.02);
+
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  await page.waitForTimeout(500);
+  const resumed = (await read(page)).position;
+  expect(resumed).toBeGreaterThan(6.1);
+
+  expect(pageErrors).toEqual([]);
+  expect(failed).toEqual([]);
+
+  console.log(
+    `[audio] rate1=${deltaOne.toFixed(3)}s rate0.5=${deltaHalf.toFixed(3)}s ` +
+      `seek=${sought.toFixed(3)}s peak=${peakPlaying.toFixed(3)} paused=${peakPaused}`,
+  );
+});

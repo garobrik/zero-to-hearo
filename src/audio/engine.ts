@@ -1,0 +1,254 @@
+import SignalsmithStretch from 'signalsmith-stretch';
+import type { StretchNode } from 'signalsmith-stretch';
+import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
+import type { Clock } from './clock';
+import { createFallbackEngine } from './fallback';
+
+export interface AudioEngine {
+  readonly kind: 'stretch' | 'element';
+  decode(data: ArrayBuffer): Promise<AudioBuffer>;
+  load(buffer: AudioBuffer): Promise<void>;
+  play(): void;
+  pause(): void;
+  seek(sec: number): void;
+  setRate(rate: number): void;
+  setPitch(semitones: number): void;
+  position(): number;
+  duration(): number;
+  isPlaying(): boolean;
+  onEnd(cb: () => void): () => void;
+  analyse(): Float32Array;
+  dispose(): void;
+}
+
+const LEAD = 0.02;
+const MAX_SECONDS = 12 * 60;
+const REPORTED_LEAD = 0.1;
+const DRIFT_LIMIT = 0.35;
+
+class StretchEngine implements AudioEngine {
+  readonly kind = 'stretch' as const;
+  private clock: Clock = {
+    playing: false,
+    position: 0,
+    t0: 0,
+    p0: 0,
+    rate: 1,
+    duration: 0,
+  };
+  private readonly endCbs = new Set<() => void>();
+  private readonly frame: Float32Array<ArrayBuffer>;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private fresh = true;
+
+  constructor(
+    private readonly ctx: AudioContext,
+    private readonly node: StretchNode,
+    private readonly gain: GainNode,
+    private readonly analyser: AnalyserNode,
+  ) {
+    this.frame = new Float32Array(analyser.fftSize);
+    gain.gain.value = 0;
+    void node.setUpdateInterval(0.25, (reported) => this.guard(reported));
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onHidden);
+    }
+  }
+
+  private readonly onHidden = (): void => {
+    if (document.visibilityState === 'hidden' && this.clock.playing) this.pause();
+  };
+
+  private guard(reported: number): void {
+    if (!this.clock.playing) return;
+    const now = this.ctx.currentTime;
+    const position = clockNow(this.clock, now);
+    const target = Math.min(Math.max(reported - REPORTED_LEAD, 0), this.clock.duration);
+    if (Math.abs(target - position) > DRIFT_LIMIT) {
+      this.clock = { ...this.clock, position: target, p0: target, t0: now };
+    }
+  }
+
+  decode(data: ArrayBuffer): Promise<AudioBuffer> {
+    return this.ctx.decodeAudioData(data);
+  }
+
+  async load(buffer: AudioBuffer): Promise<void> {
+    if (buffer.duration > MAX_SECONDS) throw new Error('too long');
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+    await this.node.dropBuffers();
+    await this.node.addBuffers(channels);
+    const now = this.ctx.currentTime;
+    this.clock = {
+      playing: false,
+      position: 0,
+      t0: now,
+      p0: 0,
+      rate: this.clock.rate,
+      duration: buffer.duration,
+    };
+    this.fresh = true;
+    this.stopTicker();
+    void this.node.schedule({ active: false, input: 0 });
+    this.setGain(0);
+    this.ctx.resume().catch(() => undefined);
+  }
+
+  play(): void {
+    this.ctx.resume().catch(() => undefined);
+    const now = this.ctx.currentTime;
+    if (this.clock.playing) return;
+    const atEnd = this.clock.duration > 0 && clockNow(this.clock, now) >= this.clock.duration;
+    const lead = this.fresh || atEnd ? 0 : LEAD;
+    this.clock = clockStart(this.clock, now);
+    void this.node.schedule({
+      active: true,
+      input: this.clock.position,
+      rate: this.clock.rate,
+      output: now + lead,
+    });
+    this.fresh = false;
+    this.setGain(1);
+    this.startTicker();
+  }
+
+  pause(): void {
+    const now = this.ctx.currentTime;
+    this.clock = clockPause(this.clock, now);
+    this.stopTicker();
+    void this.node.schedule({ active: false, input: this.clock.position });
+    this.setGain(0);
+  }
+
+  seek(sec: number): void {
+    const now = this.ctx.currentTime;
+    this.clock = clockSeek(this.clock, now, sec);
+    if (this.clock.playing) {
+      void this.node.schedule({
+        active: true,
+        input: this.clock.position,
+        rate: this.clock.rate,
+        output: now,
+      });
+    } else {
+      void this.node.schedule({ active: false, input: this.clock.position });
+    }
+  }
+
+  setRate(rate: number): void {
+    const now = this.ctx.currentTime;
+    this.clock = clockRate(this.clock, now, rate);
+    void this.node.schedule({
+      rate,
+      input: this.clock.position,
+      active: this.clock.playing,
+    });
+  }
+
+  setPitch(semitones: number): void {
+    void this.node.schedule({ semitones });
+  }
+
+  position(): number {
+    return clockNow(this.clock, this.ctx.currentTime);
+  }
+
+  duration(): number {
+    return this.clock.duration;
+  }
+
+  isPlaying(): boolean {
+    return this.clock.playing;
+  }
+
+  onEnd(cb: () => void): () => void {
+    this.endCbs.add(cb);
+    return () => this.endCbs.delete(cb);
+  }
+
+  analyse(): Float32Array {
+    this.analyser.getFloatTimeDomainData(this.frame);
+    return this.frame;
+  }
+
+  dispose(): void {
+    this.stopTicker();
+    this.endCbs.clear();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onHidden);
+    }
+    this.node.disconnect();
+    this.gain.disconnect();
+    this.analyser.disconnect();
+    this.ctx.close().catch(() => undefined);
+  }
+
+  private setGain(target: number): void {
+    // the stretcher's inactive tail is not exactly zero, so fade the output here
+    const now = this.ctx.currentTime;
+    const gain = this.gain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    if (target === 0) gain.linearRampToValueAtTime(0, now + 0.02);
+    else gain.setValueAtTime(1, now);
+  }
+
+  private startTicker(): void {
+    if (this.timer !== null) return;
+    this.timer = setInterval(() => this.tick(), 100);
+  }
+
+  private stopTicker(): void {
+    if (this.timer === null) return;
+    clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private tick(): void {
+    if (!this.clock.playing) {
+      this.stopTicker();
+      return;
+    }
+    if (this.clock.duration <= 0) return;
+    if (this.position() < this.clock.duration - 0.02) return;
+    this.pause();
+    for (const cb of [...this.endCbs]) cb();
+  }
+}
+
+async function createStretchEngine(): Promise<AudioEngine> {
+  const ctx = new AudioContext();
+  try {
+    const node = await SignalsmithStretch(ctx, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    const gain = ctx.createGain();
+    node.connect(gain);
+    gain.connect(analyser);
+    analyser.connect(ctx.destination);
+    return new StretchEngine(ctx, node, gain, analyser);
+  } catch (error) {
+    ctx.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function createEngine(): Promise<AudioEngine> {
+  const supported =
+    typeof AudioContext !== 'undefined' &&
+    typeof AudioWorklet !== 'undefined' &&
+    typeof WebAssembly !== 'undefined';
+  if (supported) {
+    try {
+      return await createStretchEngine();
+    } catch {
+      // fall through to the element engine
+    }
+  }
+  return createFallbackEngine();
+}
