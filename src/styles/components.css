@@ -34,11 +34,11 @@
   text-overflow: ellipsis;
 }
 
-.lib-row-meta[hidden] {
+.meta[hidden] {
   display: none;
 }
 
-.lib-row-meta {
+.meta {
   font-family: var(--font-body);
   font-style: italic;
   font-weight: 400;
@@ -319,18 +319,11 @@
 
 .lib-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-  row-gap: 2px;
+  flex-direction: column;
+  align-items: stretch;
   flex: 0 0 auto;
   width: 100%;
-  padding-block: 4px;
-}
-
-.lib-main {
-  flex: 1 1 16rem;
-  min-width: 0;
+  padding: 4px;
 }
 
 .lib-title-line {
@@ -338,6 +331,16 @@
   align-items: center;
   min-width: 0;
   height: 28px;
+}
+
+.lib-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  column-gap: 12px;
+  row-gap: 2px;
 }
 
 .lib-load {
@@ -393,6 +396,7 @@
   width: 100%;
   min-width: 0;
   height: 28px;
+  margin-inline: -4px;
   padding: 4px;
   border: 0;
   border-radius: var(--radius);
@@ -403,6 +407,7 @@
   font-family: var(--font-display);
   font-weight: 500;
   font-size: 17px;
+  letter-spacing: inherit;
   line-height: 20px;
 }
 

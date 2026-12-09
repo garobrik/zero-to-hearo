@@ -325,7 +325,6 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     });
     renameInput.value = record.title;
     const titleLine = el('div', { class: 'lib-title-line' }, load, renameInput);
-    const main = el('div', { class: 'lib-main' }, titleLine, meta);
 
     const rename = el('button', {
       class: 'lib-rename',
@@ -388,8 +387,13 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     return el(
       'div',
       { class: 'lib-row', attrs: { 'data-id': record.id } },
-      main,
-      el('div', { class: 'lib-actions' }, rename, download, remove),
+      titleLine,
+      el(
+        'div',
+        { class: 'lib-meta-line' },
+        meta,
+        el('div', { class: 'lib-actions' }, rename, download, remove),
+      ),
     );
   }
 

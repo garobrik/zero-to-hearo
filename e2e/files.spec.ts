@@ -358,18 +358,20 @@ test('row actions sit beside the title, or wrap together as one block', async ({
   );
 
   for (const size of [
-    { width: 375, height: 667, wraps: true },
-    { width: 667, height: 375, wraps: false },
-    { width: 844, height: 390, wraps: false },
+    { width: 375, height: 667 },
+    { width: 667, height: 375 },
+    { width: 844, height: 390 },
   ]) {
     await page.setViewportSize(size);
     await settle(page);
     const rows = await page.locator('.lib-row').evaluateAll((nodes) =>
       nodes.map((row) => {
-        const main = row.querySelector<HTMLElement>('.lib-main');
+        const titleLine = row.querySelector<HTMLElement>('.lib-title-line');
+        const metaLine = row.querySelector<HTMLElement>('.lib-meta-line');
+        const meta = row.querySelector<HTMLElement>('.lib-row-meta');
         const actions = row.querySelector<HTMLElement>('.lib-actions');
-        if (!main || !actions) throw new Error('missing row parts');
-        const mainBox = main.getBoundingClientRect();
+        if (!titleLine || !metaLine || !meta || !actions) throw new Error('missing row parts');
+        const metaBox = meta.getBoundingClientRect();
         const actionBox = actions.getBoundingClientRect();
         const buttons = [...actions.querySelectorAll<HTMLElement>('button')].map((button) => {
           const box = button.getBoundingClientRect();
@@ -377,9 +379,14 @@ test('row actions sit beside the title, or wrap together as one block', async ({
         });
         return {
           height: row.getBoundingClientRect().height,
-          mainBottom: mainBox.bottom,
+          titleIsFirst: row.firstElementChild === titleLine,
+          metaLineIsSecond: row.children[1] === metaLine,
+          metaIsFirst: metaLine.firstElementChild === meta,
+          actionsAreLast: metaLine.lastElementChild === actions,
+          display: getComputedStyle(metaLine).display,
+          justify: getComputedStyle(metaLine).justifyContent,
+          metaBottom: metaBox.bottom,
           actionTop: actionBox.top,
-          actionBottom: actionBox.bottom,
           buttons,
         };
       }),
@@ -387,6 +394,12 @@ test('row actions sit beside the title, or wrap together as one block', async ({
 
     expect(rows).toHaveLength(3);
     for (const row of rows) {
+      expect(row.titleIsFirst).toBe(true);
+      expect(row.metaLineIsSecond).toBe(true);
+      expect(row.metaIsFirst).toBe(true);
+      expect(row.actionsAreLast).toBe(true);
+      expect(row.display).toBe('flex');
+      expect(row.justify).toBe('space-between');
       expect(row.buttons).toHaveLength(3);
       expect(Math.max(...row.buttons.map((b) => b.top))).toBeLessThanOrEqual(
         Math.min(...row.buttons.map((b) => b.top)) + 1,
@@ -394,20 +407,55 @@ test('row actions sit beside the title, or wrap together as one block', async ({
       for (const button of row.buttons) expect(button.height).toBeGreaterThanOrEqual(44);
     }
 
-    if (size.wraps) {
-      const row = rows[0]!;
-      expect(row.actionTop).toBeGreaterThanOrEqual(row.mainBottom - 1);
-      expect(row.height).toBeGreaterThan(90);
-    } else {
-      for (const row of rows) {
-        expect(row.actionTop).toBeLessThan(row.mainBottom - 1);
-        expect(row.height).toBeLessThan(90);
-      }
+    for (const row of rows) {
+      expect(row.actionTop).toBeLessThan(row.metaBottom - 1);
+      expect(row.height).toBeLessThan(90);
     }
     const metrics = await overflow(page);
     expect(metrics.scrollWidth).toBeLessThanOrEqual(size.width + 1);
     expect(metrics.scrollHeight).toBeLessThanOrEqual(size.height + 1);
   }
+
+  // a long meta no longer fits beside the actions, so the whole block wraps as one unit
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page
+    .locator('.lib-row')
+    .first()
+    .locator('.lib-row-meta')
+    .evaluate((node) => {
+      node.textContent = '123:45:67 · 1234.5 MB';
+    });
+  await settle(page);
+  const wrapped = await page
+    .locator('.lib-row')
+    .first()
+    .evaluate((row) => {
+      const line = row.querySelector<HTMLElement>('.lib-meta-line');
+      const meta = row.querySelector<HTMLElement>('.lib-row-meta');
+      const actions = row.querySelector<HTMLElement>('.lib-actions');
+      if (!line || !meta || !actions) throw new Error('missing row parts');
+      const lineBox = line.getBoundingClientRect();
+      const metaBox = meta.getBoundingClientRect();
+      const actionBox = actions.getBoundingClientRect();
+      return {
+        height: row.getBoundingClientRect().height,
+        metaBottom: metaBox.bottom,
+        actionTop: actionBox.top,
+        actionRight: actionBox.right,
+        lineRight: lineBox.right,
+        tops: [...actions.querySelectorAll('button')].map(
+          (button) => button.getBoundingClientRect().top,
+        ),
+      };
+    });
+  expect(wrapped.actionTop).toBeGreaterThanOrEqual(wrapped.metaBottom - 1);
+  expect(wrapped.actionRight).toBeLessThanOrEqual(wrapped.lineRight + 1);
+  expect(wrapped.actionRight).toBeGreaterThanOrEqual(wrapped.lineRight - 2);
+  expect(wrapped.height).toBeGreaterThan(90);
+  expect(new Set(wrapped.tops).size).toBe(1);
+  const wrappedMetrics = await overflow(page);
+  expect(wrappedMetrics.scrollWidth).toBeLessThanOrEqual(375 + 1);
+  expect(wrappedMetrics.scrollHeight).toBeLessThanOrEqual(667 + 1);
 
   expect(booted.errors).toEqual([]);
 });
@@ -442,6 +490,40 @@ test('rename keeps the row height, the meta and the action positions', async ({ 
 
     await rename.click();
     await expect(row.locator('.lib-rename-input')).toBeVisible();
+    const inputMetrics = await row.evaluate((node) => {
+      const input = node.querySelector<HTMLInputElement>('.lib-rename-input');
+      const titleLine = node.querySelector<HTMLElement>('.lib-title-line');
+      const list = document.querySelector<HTMLElement>('.lib-list');
+      if (!input || !titleLine || !list) throw new Error('missing rename parts');
+      const inputBox = input.getBoundingClientRect();
+      const lineBox = titleLine.getBoundingClientRect();
+      const listBox = list.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      return {
+        marginLeft: style.marginLeft,
+        marginRight: style.marginRight,
+        paddingLeft: parseFloat(style.paddingLeft),
+        letterSpacing: style.letterSpacing,
+        lineLetterSpacing: getComputedStyle(titleLine).letterSpacing,
+        textLeft: inputBox.left + parseFloat(style.paddingLeft),
+        lineLeft: lineBox.left,
+        inputLeft: inputBox.left,
+        inputRight: inputBox.right,
+        listLeft: listBox.left,
+        listRight: listBox.right,
+        lineOverflow: getComputedStyle(titleLine).overflow,
+      };
+    });
+    expect(inputMetrics.marginLeft).toBe('-4px');
+    expect(inputMetrics.marginRight).toBe('-4px');
+    expect(inputMetrics.paddingLeft).toBe(4);
+    expect(inputMetrics.letterSpacing).toBe(inputMetrics.lineLetterSpacing);
+    expect(Math.abs(inputMetrics.textLeft - inputMetrics.lineLeft)).toBeLessThanOrEqual(1);
+    // the negative inline margin may extend to the row edge, but never past the scrolling list,
+    // which would clip the rounded inset shadow
+    expect(inputMetrics.inputLeft).toBeGreaterThanOrEqual(inputMetrics.listLeft - 0.5);
+    expect(inputMetrics.inputRight).toBeLessThanOrEqual(inputMetrics.listRight + 0.5);
+    expect(inputMetrics.lineOverflow).toBe('visible');
     await expect(meta).toBeVisible();
     await expect(meta).toHaveText(metaBefore);
     const after = await row.evaluate((node) => {
