@@ -67,6 +67,7 @@ button:disabled {
 
 button:focus-visible,
 canvas:focus-visible {
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
@@ -99,10 +100,20 @@ h1 {
 }
 
 .rotate-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   font-family: var(--font-display);
   font-weight: 400;
   font-size: 44px;
   line-height: 1;
+}
+
+.rotate-icon {
+  width: 0.8em;
+  height: 0.8em;
+  overflow: visible;
+  transform: translateY(0.14em);
 }
 
 .rotate-note {

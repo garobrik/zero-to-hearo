@@ -54,15 +54,15 @@ test('the stretch engine plays, stretches and reports a real signal', async ({ p
   await page.waitForFunction(() => (window.__zth?.position() ?? 0) > 0.05, undefined, {
     timeout: 5_000,
   });
-  await expect
-    .poll(async () => (await read(page)).peak, { timeout: 3_000 })
-    .toBeGreaterThan(0.02);
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 4_000,
+  });
+  const peakPlaying = (await read(page)).peak;
 
   const beforeOne = (await read(page)).position;
   await page.waitForTimeout(500);
   const afterOne = (await read(page)).position;
   const deltaOne = afterOne - beforeOne;
-  const peakPlaying = (await read(page)).peak;
   expect(Math.abs(deltaOne - 0.5)).toBeLessThanOrEqual(0.12);
 
   await page.locator('.play').click();

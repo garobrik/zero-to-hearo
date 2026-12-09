@@ -6,6 +6,8 @@ import type { AudioEngine } from './audio/engine';
 import { wavBlob } from './audio/wav';
 import { openLibrary as openTrackLibrary } from './lib/library';
 import type { Library } from './lib/library';
+import { tooLong, tooLongMessage } from './lib/limits';
+import { melodyChannels } from './lib/melody';
 import { extractPeaks } from './lib/peaks';
 import { titleFromFileName } from './lib/trackTitle';
 import { installQa } from './qa';
@@ -108,8 +110,6 @@ function isTyping(target: EventTarget | null): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-const MAX_IMPORT_SECONDS = 12 * 60;
-
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('#app is missing');
 
@@ -126,6 +126,8 @@ let errorTimer = 0;
 
 const duration = (): number => trackOf(store.get())?.durationSec ?? 0;
 
+let libraryOpener: HTMLElement | null = null;
+
 const playhead = createPlayhead({
   refs,
   position: () => scrubber?.session()?.t ?? writtenPosition(store.get(), engine),
@@ -137,11 +139,20 @@ const playhead = createPlayhead({
 });
 
 function openLibrary(): void {
+  if (!store.get().libraryOpen) {
+    const active = document.activeElement;
+    libraryOpener = active instanceof HTMLElement && active !== document.body ? active : null;
+  }
   store.set({ libraryOpen: true });
 }
 
-function closeLibrary(): void {
+function closeLibrary(restoreFocus = true): void {
+  const wasOpen = store.get().libraryOpen;
   store.set({ libraryOpen: false, error: null });
+  if (!wasOpen || !restoreFocus) return;
+  const target = libraryOpener;
+  libraryOpener = null;
+  if (target?.isConnected) target.focus();
 }
 
 function showError(message: string): void {
@@ -270,8 +281,8 @@ async function importFiles(files: File[]): Promise<void> {
   for (const file of files) {
     try {
       const buffer = await engine.decode(await file.arrayBuffer());
-      if (buffer.duration > MAX_IMPORT_SECONDS) {
-        showError('that piece is over 12 minutes');
+      if (tooLong(buffer.duration)) {
+        showError(tooLongMessage());
         continue;
       }
       const record = await library.add(
@@ -318,22 +329,8 @@ async function importFiles(files: File[]): Promise<void> {
 
 async function bootFixture(): Promise<void> {
   if (!engine) return;
-  const sampleRate = 44100;
-  const frames = 12 * sampleRate;
-  const left = new Float32Array(frames);
-  const right = new Float32Array(frames);
-  const notes = [440, 660, 880];
-  const perNote = frames / notes.length;
-  for (let i = 0; i < frames; i++) {
-    const t = i / sampleRate;
-    const note = Math.min(notes.length - 1, Math.floor(i / perNote));
-    const frequency = notes[note]!;
-    const local = (i - note * perNote) / perNote;
-    const envelope = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, local))), 0.55);
-    left[i] = 0.3 * envelope * Math.sin(2 * Math.PI * frequency * t);
-    right[i] = 0.3 * envelope * Math.sin(2 * Math.PI * frequency * t + 0.7);
-  }
-  const blob = wavBlob([left, right], sampleRate);
+  const melody = melodyChannels(12, 44100);
+  const blob = wavBlob([melody.left, melody.right], melody.sampleRate);
   const buffer = await engine.decode(await blob.arrayBuffer());
   const peaks = extractPeaks(buffer);
   await engine.load(buffer);
@@ -345,7 +342,7 @@ async function bootFixture(): Promise<void> {
     mime: 'audio/wav',
     bytes: blob.size,
     durationSec: engine.duration(),
-    sampleRate,
+    sampleRate: melody.sampleRate,
     channels: 2,
     peaks,
     addedAt: now,
@@ -402,7 +399,7 @@ async function boot(): Promise<void> {
 
 void boot();
 
-refs.title.addEventListener('click', openLibrary);
+refs.titleText.addEventListener('click', openLibrary);
 refs.libOpen.addEventListener('click', () => {
   if (store.get().libraryOpen) closeLibrary();
   else openLibrary();

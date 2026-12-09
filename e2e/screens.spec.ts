@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
-
-test.beforeAll(async () => {
-  await mkdir('screenshots', { recursive: true });
-});
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -131,43 +126,6 @@ test.describe('layout', () => {
   });
 });
 
-test.describe('screens', () => {
-  test('empty phone', async ({ page }) => {
-    await boot(page);
-    await expect(page.locator('.title')).toHaveText('nothing loaded');
-    await page.screenshot({ path: 'screenshots/empty-phone.png' });
-  });
 
-  test('loaded phone', async ({ page }) => {
-    await boot(page, '/?demo=1');
-    await page.screenshot({ path: 'screenshots/loaded-phone.png' });
-  });
-});
 
-test.describe('dark screens', () => {
-  test.use({ colorScheme: 'dark' });
 
-  test('loaded phone dark', async ({ page }) => {
-    await boot(page, '/?demo=1');
-    await page.screenshot({ path: 'screenshots/loaded-phone-dark.png' });
-  });
-});
-
-test.describe('wide screens', () => {
-  test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-
-  test('loaded wide', async ({ page }) => {
-    await boot(page, '/?demo=1');
-    await page.screenshot({ path: 'screenshots/loaded-wide.png' });
-  });
-});
-
-test.describe('portrait screens', () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-
-  test('portrait gate', async ({ page }) => {
-    await boot(page, '/?demo=1');
-    await expect(page.locator('#rotate')).toBeVisible();
-    await page.screenshot({ path: 'screenshots/portrait.png' });
-  });
-});

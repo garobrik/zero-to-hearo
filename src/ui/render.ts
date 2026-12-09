@@ -1,4 +1,4 @@
-import { formatBytes, formatTime } from '../lib/format';
+import { fineLabel, formatBytes, formatTime, spokenTime } from '../lib/format';
 import type { AppState, TrackRecord } from '../state';
 import type { ShellRefs } from './shell';
 import { SPEEDS } from './shell';
@@ -21,18 +21,6 @@ const MIME_LABELS: Record<string, string> = {
 export function shortMime(mime: string): string {
   const key = mime.toLowerCase().split(';')[0]?.trim() ?? '';
   return MIME_LABELS[key] ?? key.split('/')[1] ?? 'audio';
-}
-
-export function spokenTime(sec: number): string {
-  const whole = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = whole % 60;
-  const parts: string[] = [];
-  if (h > 0) parts.push(`${h} hour${h === 1 ? '' : 's'}`);
-  parts.push(`${m} minute${m === 1 ? '' : 's'}`);
-  parts.push(`${s} second${s === 1 ? '' : 's'}`);
-  return parts.join(' ');
 }
 
 function clamp(n: number, lo: number, hi: number): number {
@@ -70,18 +58,13 @@ export function setSliderAria(refs: ShellRefs, position: number, duration: numbe
   refs.canvas.setAttribute('aria-disabled', String(duration <= 0));
 }
 
-export function fineLabel(fine: number): string {
-  if (fine < 0.35) return 'fine';
-  return `×${fine.toFixed(2)}`;
-}
-
 export function renderFromState(refs: ShellRefs, state: AppState): void {
   const track = trackOf(state);
   const loaded = track !== null;
   const duration = track?.durationSec ?? 0;
   const position = writtenPosition(state, null);
 
-  refs.title.textContent = track?.title ?? 'nothing loaded';
+  refs.titleText.textContent = track?.title ?? 'nothing loaded';
   const notice = state.error ?? state.loading;
   if (notice) {
     refs.meta.textContent = notice;
@@ -109,6 +92,7 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
   refs.skipBack.disabled = !loaded;
   refs.skipFwd.disabled = !loaded;
   refs.play.disabled = false;
+  refs.play.setAttribute('aria-disabled', String(!loaded));
   refs.play.classList.toggle('is-empty', !loaded);
   refs.play.dataset.state = state.playing ? 'playing' : 'paused';
   refs.play.setAttribute('aria-label', state.playing ? 'pause' : 'play');

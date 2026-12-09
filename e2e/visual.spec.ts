@@ -1,0 +1,185 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+
+const TONE = 'e2e/.tmp/tone-12s.wav';
+const SECOND = 'e2e/.tmp/second-tone.wav';
+const THIRD = 'e2e/.tmp/third-tone.wav';
+
+test.beforeAll(async () => {
+  await mkdir('screenshots', { recursive: true });
+});
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+}
+
+async function boot(page: Page, url = '/'): Promise<void> {
+  await page.goto(url);
+  await page.waitForFunction(() => Boolean(window.__zth), undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
+  if (url.includes('fixture=1')) {
+    await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+      timeout: 30_000,
+    });
+  }
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(150);
+  await settle(page);
+}
+
+async function openLibrary(page: Page): Promise<void> {
+  const library = page.locator('.library');
+  if (!(await library.isVisible())) await page.locator('.lib-open').click();
+  await expect(library).toBeVisible();
+}
+
+async function importFiles(page: Page, files: string[]): Promise<void> {
+  await openLibrary(page);
+  await page.locator('.library input[type="file"]').setInputFiles(files);
+  await expect(page.locator('.lib-row')).toHaveCount(files.length);
+  await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(0);
+  await settle(page);
+}
+
+async function tapAt(page: Page, fraction: number): Promise<void> {
+  const box = await page.locator('canvas.wave').boundingBox();
+  if (!box) throw new Error('missing waveform canvas');
+  await page.mouse.click(box.x + box.width * fraction, box.y + box.height / 2);
+  await settle(page);
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  await settle(page);
+  await page.screenshot({ path: `screenshots/${name}.png` });
+}
+
+test('empty', async ({ page }) => {
+  await boot(page);
+  await expect(page.locator('.title')).toHaveText('nothing loaded');
+  await shot(page, 'empty');
+});
+
+test('loaded', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [TONE]);
+  await page.locator('.lib-close').click();
+  await expect(page.locator('.title')).toHaveText('tone-12s');
+  await tapAt(page, 0.38);
+  await shot(page, 'loaded');
+});
+
+test('scrubbing', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [TONE]);
+  await page.locator('.lib-close').click();
+  await tapAt(page, 0.5);
+  const box = await page.locator('canvas.wave').boundingBox();
+  if (!box) throw new Error('missing waveform canvas');
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 120, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 180, y - 200, { steps: 12 });
+  await expect(page.locator('.time.total')).toHaveText(/^fine ×0\.\d{3}$/);
+  await shot(page, 'scrubbing');
+  await page.mouse.up();
+});
+
+test('library with three tracks', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [TONE, SECOND, THIRD]);
+  await expect(page.locator('.lib-row')).toHaveCount(3);
+  await expect(page.locator('.lib-sep')).toHaveCount(2);
+  await shot(page, 'library');
+});
+
+test('library empty', async ({ page }) => {
+  await boot(page);
+  await openLibrary(page);
+  await expect(page.locator('.lib-empty-title')).toBeVisible();
+  await shot(page, 'library-empty');
+});
+
+test('delete armed', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [TONE, SECOND, THIRD]);
+  const remove = page.locator('.lib-del').first();
+  await remove.click();
+  await expect(remove).toHaveText('delete');
+  await shot(page, 'delete-armed');
+});
+
+test('loading', async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = AudioContext.prototype as unknown as {
+      decodeAudioData: (...args: unknown[]) => Promise<AudioBuffer>;
+    };
+    const original = proto.decodeAudioData;
+    proto.decodeAudioData = function (this: AudioContext, ...args: unknown[]) {
+      return new Promise<AudioBuffer>((resolve) => setTimeout(resolve, 1600)).then(() =>
+        original.apply(this, args),
+      );
+    };
+  });
+  await boot(page);
+  await page.locator('.library input[type="file"]').setInputFiles(TONE);
+  await expect(page.locator('.meta')).toHaveText(/^reading /);
+  await shot(page, 'loading');
+  await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(11.9);
+});
+
+test('error', async ({ page }) => {
+  await boot(page);
+  await openLibrary(page);
+  await page.locator('.library input[type="file"]').setInputFiles({
+    name: 'not-really.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: Buffer.from('this is not audio at all'),
+  });
+  await expect(page.locator('.lib-error')).toBeVisible();
+  await shot(page, 'error');
+});
+
+test.describe('dark', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('dark empty', async ({ page }) => {
+    await boot(page);
+    await shot(page, 'dark-empty');
+  });
+
+  test('dark loaded', async ({ page }) => {
+    await boot(page);
+    await importFiles(page, [TONE]);
+    await page.locator('.lib-close').click();
+    await tapAt(page, 0.38);
+    await shot(page, 'dark-loaded');
+  });
+});
+
+test.describe('wide', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+
+  test('wide', async ({ page }) => {
+    await boot(page);
+    await importFiles(page, [TONE]);
+    await page.locator('.lib-close').click();
+    await tapAt(page, 0.38);
+    await shot(page, 'wide');
+  });
+});
+
+test.describe('portrait', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+  test('portrait', async ({ page }) => {
+    await boot(page, '/?demo=1');
+    await expect(page.locator('#rotate')).toBeVisible();
+    await shot(page, 'portrait');
+  });
+});

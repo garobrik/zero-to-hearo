@@ -56,6 +56,10 @@ function addedLabel(timestamp: number): string {
 export function mountLibrary(actions: LibraryActions): LibraryView {
   const title = el('h2', { class: 'lib-title', text: 'library' });
   const subtitle = el('p', { class: 'lib-sub' });
+  const errorLine = el('p', {
+    class: 'lib-error',
+    attrs: { hidden: '', role: 'status' },
+  });
   const close = el('button', {
     class: 'lib-close',
     text: 'close ×',
@@ -64,7 +68,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   const head = el(
     'header',
     { class: 'lib-head' },
-    el('div', { class: 'lib-heading' }, title, subtitle),
+    el('div', { class: 'lib-heading' }, title, subtitle, errorLine),
     close,
   );
 
@@ -232,6 +236,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     root.hidden = !state.libraryOpen;
     if (state.libraryOpen && !wasOpen) void refreshUsage();
     wasOpen = state.libraryOpen;
+    errorLine.hidden = !state.error;
+    errorLine.textContent = state.error ?? '';
     if (state.tracks !== lastTracks || state.currentId !== lastCurrent) {
       lastTracks = state.tracks;
       lastCurrent = state.currentId;

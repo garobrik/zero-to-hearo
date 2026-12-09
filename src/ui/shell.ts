@@ -65,6 +65,7 @@ export interface ShellRefs {
   root: HTMLElement;
   header: HTMLElement;
   title: HTMLElement;
+  titleText: HTMLButtonElement;
   meta: HTMLElement;
   emptyHint: HTMLElement;
   libOpen: HTMLButtonElement;
@@ -86,7 +87,12 @@ export const SPEEDS = [0.5, 0.75, 1] as const;
 export function mountShell(root: HTMLElement): ShellRefs {
   const wordmark = el('div', { class: 'wordmark', text: 'zero to hearo' });
 
-  const title = el('h1', { class: 'title', text: 'nothing loaded' });
+  const titleText = el('button', {
+    class: 'title-btn',
+    text: 'nothing loaded',
+    attrs: { type: 'button' },
+  });
+  const title = el('h1', { class: 'title' }, titleText);
   const meta = el('span', { class: 'meta', text: 'add audio to begin' });
   const libOpen = el(
     'button',
@@ -96,8 +102,6 @@ export function mountShell(root: HTMLElement): ShellRefs {
       attrs: { type: 'button', 'aria-label': 'library' },
     },
   );
-  const titleRight = el('div', { class: 'title-right' }, meta, libOpen);
-  const titleLine = el('div', { class: 'title-line' }, title, titleRight);
 
   const emptyHint = el('p', {
     class: 'empty-hint',
@@ -132,9 +136,11 @@ export function mountShell(root: HTMLElement): ShellRefs {
     'header',
     { class: 'header row', attrs: { 'data-row': 'header' } },
     wordmark,
-    titleLine,
+    title,
+    meta,
     emptyHint,
     speedRow,
+    libOpen,
   );
 
   const skipBack = el('button', {
@@ -197,6 +203,7 @@ export function mountShell(root: HTMLElement): ShellRefs {
     root,
     header,
     title,
+    titleText,
     meta,
     emptyHint,
     libOpen,
