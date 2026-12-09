@@ -529,8 +529,8 @@
 }
 
 .lib-add {
-  display: block;
-  width: 100%;
+  display: inline-block;
+  width: auto;
   padding: 12px 22px;
   border: var(--rule) solid currentColor;
   border-radius: 0;

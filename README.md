@@ -13,7 +13,7 @@ changing pitch, and scrub back to the phrase. static, no backend, no account.
 ## keyboard
 
 - `space` play / pause
-- `←` / `→` ±1 s on the scrubber, `shift` ±5 s, `home` / `end` start / end
+- `←` / `→` ±5 s anywhere; with the waveform focused it is ±1 s, `shift` ±5 s, plus `home` / `end`
 - `[` / `]` cycle speed 0.5 → 0.75 → 1.0
 - `l` open the library, `esc` close it
 - speed group: arrow keys, `home`, `end`
@@ -43,7 +43,8 @@ the original file, its peak envelope and its metadata live in IndexedDB. the lib
 
 ## limits
 
-- 12 minutes per track — a decode-cost guard, not a size one
+- 12 minutes per track — a memory guard: the decoded stereo copy is ~92 MB per 4 minutes
+  at 48 kHz, and iOS kills a web process that asks for much more than a gigabyte
 - loading a track decodes the stored file to PCM in memory; that copy is not stored
 - mobile safari may evict IndexedDB under pressure; persisted storage reduces the odds
 - format support is the browser's, not ours; the test suite only exercises wav

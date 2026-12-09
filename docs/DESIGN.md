@@ -191,7 +191,8 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
   - whole row is a button that loads the track and closes the sheet.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
   `drop files anywhere, or` + the add button.
-- Footer: full-width `add audio files` button —
+- Footer: `add audio files` button — **content-width, not full-bleed** (a full-width 3px frame
+  is the loudest thing in the app and fights the typography).
   `border: var(--rule) solid currentColor; background:none; border-radius:0;
    padding: 12px 22px; font-family: var(--font-display); font-weight:500; font-size:16px`.
   This is the *only* boxed element in the app; it echoes the site's 3px blockquote rule.
