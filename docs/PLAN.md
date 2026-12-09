@@ -74,7 +74,7 @@ export interface AppState {
   tracks: TrackRecord[]; currentId: string | null;
   position: number; playing: boolean; rate: Speed;
   loading: string | null; loadingId: string | null; error: string | null;
-  libraryOpen: boolean; scrubbing: boolean; fine: number;
+  libraryOpen: boolean; scrubbing: boolean;
 }
 export interface Store {
   get(): AppState;
@@ -160,7 +160,7 @@ peak > 0.
 
 **P4 — wire the UI.** header/transport/scrubber/library overlay against the store. All
 interactions: play/pause, ±5 s (+hold-to-repeat), speed radio, waveform canvas + pointer
-scrub + fine HUD, library list/load/delete/import/drag-drop, keyboard shortcuts.
+scrub, library list/load/delete/import/drag-drop, keyboard shortcuts.
 E2E for each behaviour.
 
 **P5 — QA hardening.** Full e2e suite, screenshots at 844×390 / 932×430 / 1280×800, dark

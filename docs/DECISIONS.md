@@ -107,7 +107,10 @@ Two adaptations, both forced by the medium:
    whitespace read better than three zones separated by ink.
 
 The one boxed element in the app is the `add audio files` button (3px solid `currentColor`,
-square corners), echoing the site's blockquote rule.
+echoing the site's blockquote rule). Two control affordances were requested later and are
+now explicit exceptions: all buttons and inputs use a 5px radius (the reset keeps everything
+else at 0), and the naming/rename text inputs carry a soft `inset 0 0 3px 0 grey` shadow
+instead of a border or focus outline.
 
 Colour is read from `getComputedStyle(canvas).color` rather than hardcoded, so the canvas
 follows the theme — a hardcoded ink hex makes the waveform invisible in dark mode.
@@ -219,7 +222,9 @@ needed: IndexedDB versions describe structure (stores and indexes), not values. 
 id throws, the same way `blob(id)` does. `cleanTitle` trims, collapses whitespace, strips
 control characters and caps at 120 characters; an empty result is rejected and the old
 title stays. The inline input is a sibling of the row's load button, because an `<input>`
-inside a `<button>` is invalid and would fire the load action on every keystroke.
+inside a `<button>` is invalid and would fire the load action on every keystroke. Rename
+swaps only the title line: the meta line remains visible and the 44px title line height
+is fixed, so the row and its action block do not jump.
 
 **Download.** `download` reads the stored blob, creates an object URL, clicks a temporary
 `<a download="…">`, and revokes the URL afterwards. The filename is
@@ -228,6 +233,13 @@ collapse, the stem caps at 80 characters, and the extension comes from `fileName
 if the original had none). There is no File System Access API and no silent save on iOS —
 Safari opens the blob in Quick Look or the share sheet, where the user chooses "save to
 files". That is a platform limit, not a bug in the button.
+
+**Delete is confirmed once, in a modal.** The old two-tap `×` that armed for three seconds
+made the most destructive action the least legible one. The row button now always says
+`delete`; clicking it opens a `role="dialog"` sheet labelled with the track title, with
+`cancel` focused and Escape wired to cancel. Confirming removes the row and persists the
+removal; cancelling returns focus to the delete button and changes nothing. Focus is trapped
+between the two modal actions while it is open.
 
 ## 12. Screen recordings: demux, trim, store audio only
 

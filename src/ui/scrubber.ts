@@ -64,7 +64,6 @@ export function wireScrubber(deps: ScrubberDeps): Scrubber {
     engine?.seek(target);
     store.set({
       scrubbing: false,
-      fine: 1,
       position: target,
       playing: engine?.isPlaying() ?? false,
     });
@@ -85,7 +84,7 @@ export function wireScrubber(deps: ScrubberDeps): Scrubber {
     lastSeek = 0;
     const point = local(event);
     session = beginScrub(engine.position(), point.x, point.y);
-    store.set({ scrubbing: true, fine: 1, position: session.t });
+    store.set({ scrubbing: true, position: session.t });
     deps.playhead.kick();
   });
 
@@ -93,7 +92,7 @@ export function wireScrubber(deps: ScrubberDeps): Scrubber {
     if (!session || event.pointerId !== pointerId) return;
     const point = local(event);
     session = scrubTo(session, point.x, point.y, opts());
-    store.set({ position: session.t, fine: session.fine });
+    store.set({ position: session.t });
     const engine = deps.engine();
     if (engine && wasPlaying) {
       const now = performance.now();

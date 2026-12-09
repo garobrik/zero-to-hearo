@@ -314,21 +314,33 @@ test('a tap jumps to that fraction of the track', async ({ page }) => {
   await expectClean(booted);
 });
 
-test('the fine HUD appears mid-drag and shows centiseconds', async ({ page }) => {
+test('the total time and canvas box stay constant through a horizontal drag', async ({ page }) => {
   const booted = await boot(page);
   await page.evaluate(() => window.__zthEngine?.seek(0));
-  const box = await canvasBox(page);
-  const y = box.y + box.height / 2;
+  const before = await canvasBox(page);
+  const y = before.y + before.height / 2;
+  await expect(page.locator('.time.total')).toHaveText('0:12');
 
-  await page.mouse.move(box.x + 100, y);
+  await page.mouse.move(before.x + 100, y);
   await page.mouse.down();
-  await page.mouse.move(box.x + 140, y - 200, { steps: 12 });
+  await page.mouse.move(before.x + 40, y, { steps: 10 });
   await expect(page.locator('.scrub')).toHaveClass(/is-scrubbing/);
-  await expect(page.locator('.time.total')).toHaveText(/^fine ×0\.\d{2,3}$/);
-  await expect(page.locator('.time.elapsed')).toHaveText(/^\d+:\d\d\.\d\d$/);
+  await expect(page.locator('.time.total')).toHaveText('0:12');
+  const duringStart = await canvasBox(page);
+  await page.mouse.move(before.x + 220, y, { steps: 10 });
+  await expect(page.locator('.time.total')).toHaveText('0:12');
+  const duringEnd = await canvasBox(page);
   await page.mouse.up();
   await expect(page.locator('.scrub')).not.toHaveClass(/is-scrubbing/);
   await expect(page.locator('.time.total')).toHaveText('0:12');
+  const after = await canvasBox(page);
+
+  for (const box of [duringStart, duringEnd, after]) {
+    expect(Math.abs(box.x - before.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box.width - before.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box.height - before.height)).toBeLessThanOrEqual(0.5);
+  }
+  await expect(page.locator('.time.elapsed')).toHaveText(/^\d+:\d\d$/);
 
   await expectClean(booted);
 });
@@ -451,7 +463,7 @@ test('importing a wav shows the title, adds a row and survives a reload', async 
   await expect(page.locator('.title')).toHaveText('tone-12s');
   await expect(page.locator('.time.total')).toHaveText('0:12');
   await expect(page.locator('.library')).toBeVisible();
-  await expect(page.locator('.lib-row-meta')).toContainText('0:12 · wav ·');
+  await expect(page.locator('.lib-row-meta')).toHaveText('0:12 · 2.0 MB');
 
   await page.locator('.lib-close').click();
   await expect(page.locator('.library')).toBeHidden();
@@ -469,23 +481,34 @@ test('importing a wav shows the title, adds a row and survives a reload', async 
   await expectClean(booted);
 });
 
-test('delete takes two taps, removes the row and survives a reload', async ({ page }) => {
+test('delete opens a modal, cancel keeps the row and confirm deletes it for good', async ({
+  page,
+}) => {
   const booted = await bootApp(page);
   await importTone(page);
   await page.locator('.lib-close').click();
 
   await page.locator('.lib-open').click();
   const del = page.locator('.lib-del');
-  await del.click();
   await expect(del).toHaveText('delete');
-  await expect(del).toHaveClass(/is-armed/);
-  await page.waitForTimeout(3200);
-  await expect(del).toHaveText('×');
-  await expect(del).not.toHaveClass(/is-armed/);
+  await del.click();
+  const dialog = page.locator('.lib-modal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('role', 'dialog');
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(page.locator('.lib-modal-title')).toContainText('tone-12s');
+  await expect(page.locator('.lib-modal-cancel')).toBeFocused();
+
+  await page.locator('.lib-modal-cancel').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.lib-row')).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.className ?? ''))
+    .toContain('lib-del');
 
   await del.click();
-  await expect(del).toHaveText('delete');
-  await del.click();
+  await page.locator('.lib-modal-delete').click();
+  await expect(dialog).toBeHidden();
   await expect(page.locator('.lib-row')).toHaveCount(0);
   await expect(page.locator('.title')).toHaveText('nothing loaded');
   await expect(page.locator('.time.total')).toHaveText('0:00');

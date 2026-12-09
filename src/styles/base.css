@@ -49,6 +49,11 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+button,
+input {
+  border-radius: var(--radius);
+}
+
 button {
   appearance: none;
   margin: 0;
@@ -58,7 +63,6 @@ button {
   color: inherit;
   font: inherit;
   line-height: inherit;
-  border-radius: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

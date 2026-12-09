@@ -81,7 +81,6 @@ describe('initialState', () => {
     expect(s.error).toBeNull();
     expect(s.libraryOpen).toBe(false);
     expect(s.scrubbing).toBe(false);
-    expect(s.fine).toBe(1);
   });
 
   it('returns a fresh object each call', () => {

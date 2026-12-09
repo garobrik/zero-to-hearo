@@ -2,7 +2,6 @@ import { formatBytes, formatTime } from '../lib/format';
 import { cleanTitle, titleFromFileName } from '../lib/trackTitle';
 import type { AppState, TrackRecord } from '../state';
 import { el } from './dom';
-import { shortMime } from './render';
 
 export interface LibraryUsage {
   usedBytes: number;
@@ -32,16 +31,6 @@ export interface LibraryView {
   refreshUsage(): Promise<void>;
 }
 
-function addedLabel(timestamp: number): string {
-  const minutes = Math.floor(Math.max(0, Date.now() - timestamp) / 60_000);
-  if (minutes < 1) return 'added just now';
-  if (minutes < 60) return `added ${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `added ${hours} hour${hours === 1 ? '' : 's'} ago`;
-  const days = Math.floor(hours / 24);
-  return `added ${days} day${days === 1 ? '' : 's'} ago`;
-}
-
 export function mountLibrary(actions: LibraryActions): LibraryView {
   const title = el('h2', { class: 'lib-title', text: 'library' });
   const subtitle = el('p', {
@@ -57,10 +46,11 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     text: 'close ×',
     attrs: { type: 'button', 'aria-label': 'close library' },
   });
+  const headingLine = el('div', { class: 'lib-heading-line' }, title, subtitle);
   const head = el(
     'header',
     { class: 'lib-head' },
-    el('div', { class: 'lib-heading' }, title, subtitle, errorLine),
+    el('div', { class: 'lib-heading' }, headingLine, errorLine),
     close,
   );
 
@@ -125,6 +115,39 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
 
   const foot = el('footer', { class: 'lib-foot' }, footMain, nameRow);
 
+  const modalTitle = el('p', {
+    class: 'lib-modal-title',
+    attrs: { id: 'lib-modal-title' },
+  });
+  const modalCancel = el('button', {
+    class: 'lib-modal-cancel',
+    text: 'cancel',
+    attrs: { type: 'button' },
+  });
+  const modalDelete = el('button', {
+    class: 'lib-modal-delete',
+    text: 'delete',
+    attrs: { type: 'button' },
+  });
+  const modal = el(
+    'div',
+    {
+      class: 'lib-modal',
+      attrs: {
+        hidden: '',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': 'lib-modal-title',
+      },
+    },
+    el(
+      'div',
+      { class: 'lib-modal-panel' },
+      modalTitle,
+      el('div', { class: 'lib-modal-actions' }, modalCancel, modalDelete),
+    ),
+  );
+
   const root = el(
     'section',
     {
@@ -135,6 +158,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     list,
     foot,
     input,
+    modal,
   );
 
   const overlay = el(
@@ -143,7 +167,6 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     el('p', { class: 'dropzone-label', text: 'drop to add' }),
   );
 
-  const arming = new Map<string, number>();
   let usage: LibraryUsage = { usedBytes: 0, persisted: false };
   let lastTracks: TrackRecord[] | null = null;
   let lastCurrent: string | null | undefined;
@@ -152,11 +175,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   let lastSubtitle = '';
   let pending: File | null = null;
   let naming = false;
-
-  function clearArming(): void {
-    for (const timer of arming.values()) window.clearTimeout(timer);
-    arming.clear();
-  }
+  let modalRecord: TrackRecord | null = null;
+  let modalOpener: HTMLButtonElement | null = null;
 
   function updateSubtitle(): void {
     if (!lastState) return;
@@ -170,27 +190,44 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     subtitle.textContent = text;
   }
 
+  function syncStorage(): void {
+    if (!storage.isConnected) return;
+    storage.classList.remove('is-stacked');
+    const parts = [...storage.querySelectorAll<HTMLElement>('.lib-storage-part')];
+    const dot = storage.querySelector<HTMLElement>('.lib-storage-dot');
+    if (parts.length < 2) return;
+    const gap = parseFloat(getComputedStyle(storage).columnGap) || 0;
+    const partWidth = parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0);
+    const dotWidth = dot ? dot.getBoundingClientRect().width : 0;
+    const needed = partWidth + dotWidth + gap * 2;
+    if (needed > storage.clientWidth + 1) storage.classList.add('is-stacked');
+  }
+
   function updateStorage(): void {
     storage.replaceChildren();
     storage.append(
       el('span', {
-        class: 'lib-storage-note',
-        text: `${formatBytes(usage.usedBytes)} cached · `,
+        class: 'lib-storage-part',
+        text: `${formatBytes(usage.usedBytes)} cached`,
       }),
     );
+    storage.append(
+      el('span', { class: 'lib-storage-dot', text: '·', attrs: { 'aria-hidden': 'true' } }),
+    );
     if (usage.persisted) {
-      storage.append(el('span', { class: 'lib-storage-note', text: 'persistent storage granted' }));
-      return;
+      storage.append(el('span', { class: 'lib-storage-part', text: 'persistent storage granted' }));
+    } else {
+      const button = el('button', {
+        class: 'lib-persist lib-storage-part',
+        text: 'grant persistent storage',
+        attrs: { type: 'button' },
+      });
+      button.addEventListener('click', () => {
+        void actions.persist().then(() => refreshUsage());
+      });
+      storage.append(button);
     }
-    const button = el('button', {
-      class: 'lib-persist',
-      text: 'grant persistent storage',
-      attrs: { type: 'button' },
-    });
-    button.addEventListener('click', () => {
-      void actions.persist().then(() => refreshUsage());
-    });
-    storage.append(button);
+    syncStorage();
   }
 
   async function refreshUsage(): Promise<void> {
@@ -235,29 +272,34 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     actions.import([file], { title: titleValue });
   }
 
-  function arm(record: TrackRecord, button: HTMLButtonElement): void {
-    if (arming.has(record.id)) {
-      clearTimeout(arming.get(record.id));
-      arming.delete(record.id);
-      actions.remove(record.id);
-      return;
-    }
-    button.textContent = 'delete';
-    button.classList.add('is-armed');
-    button.setAttribute('aria-label', `confirm delete ${record.title}`);
-    const timer = window.setTimeout(() => {
-      arming.delete(record.id);
-      button.textContent = '×';
-      button.classList.remove('is-armed');
-      button.setAttribute('aria-label', `delete ${record.title}`);
-    }, 3000);
-    arming.set(record.id, timer);
+  function openDelete(record: TrackRecord, opener: HTMLButtonElement): void {
+    modalRecord = record;
+    modalOpener = opener;
+    modalTitle.textContent = `delete “${record.title}”?`;
+    modal.hidden = false;
+    modalCancel.focus();
+  }
+
+  function closeDelete(restoreFocus: boolean): void {
+    if (modal.hidden) return;
+    modal.hidden = true;
+    const opener = modalOpener;
+    modalRecord = null;
+    modalOpener = null;
+    if (restoreFocus && opener?.isConnected) opener.focus();
+  }
+
+  function confirmDelete(): void {
+    const record = modalRecord;
+    closeDelete(false);
+    if (record) actions.remove(record.id);
+    (add.disabled ? close : add).focus();
   }
 
   function row(record: TrackRecord, currentId: string | null): HTMLElement {
     const name = el('span', { class: 'lib-row-title', text: record.title });
     name.classList.toggle('is-current', record.id === currentId);
-    const metaText = `${formatTime(record.durationSec)} · ${shortMime(record.mime)} · ${formatBytes(record.bytes)} · ${addedLabel(record.addedAt)}`;
+    const metaText = `${formatTime(record.durationSec)} · ${formatBytes(record.bytes)}`;
     const meta = el('span', {
       class: 'lib-row-meta',
       text: metaText,
@@ -267,7 +309,6 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       'button',
       { class: 'lib-load', attrs: { type: 'button', 'aria-label': `load ${record.title}` } },
       name,
-      meta,
     );
     load.addEventListener('click', () => actions.load(record.id));
 
@@ -283,7 +324,8 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       },
     });
     renameInput.value = record.title;
-    const main = el('div', { class: 'lib-main' }, load, renameInput);
+    const titleLine = el('div', { class: 'lib-title-line' }, load, renameInput);
+    const main = el('div', { class: 'lib-main' }, titleLine, meta);
 
     const rename = el('button', {
       class: 'lib-rename',
@@ -297,7 +339,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     });
     const remove = el('button', {
       class: 'lib-del',
-      text: '×',
+      text: 'delete',
       attrs: { type: 'button', 'aria-label': `delete ${record.title}` },
     });
 
@@ -341,7 +383,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     renameInput.addEventListener('blur', () => finishRename(true));
 
     download.addEventListener('click', () => actions.download(record.id));
-    remove.addEventListener('click', () => arm(record, remove));
+    remove.addEventListener('click', () => openDelete(record, remove));
 
     return el(
       'div',
@@ -375,7 +417,6 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   }
 
   function rebuild(state: AppState): void {
-    clearArming();
     list.replaceChildren();
     if (state.tracks.length === 0) {
       list.append(empty);
@@ -388,7 +429,10 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   function render(state: AppState): void {
     lastState = state;
     root.hidden = !state.libraryOpen;
-    if (!state.libraryOpen && naming) cancelNaming();
+    if (!state.libraryOpen) {
+      closeDelete(false);
+      if (naming) cancelNaming();
+    }
     if (state.libraryOpen && !wasOpen) void refreshUsage();
     wasOpen = state.libraryOpen;
     errorLine.hidden = !state.error;
@@ -405,6 +449,27 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   }
 
   close.addEventListener('click', () => actions.close());
+  modalCancel.addEventListener('click', () => closeDelete(true));
+  modalDelete.addEventListener('click', confirmDelete);
+  modal.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDelete(true);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const first = modalCancel;
+    const last = modalDelete;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
   add.addEventListener('click', () => input.click());
   input.addEventListener('change', () => {
     const files = Array.from(input.files ?? []);
@@ -465,6 +530,10 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       actions.import(files);
     }
   });
+
+  const storageObserver = new ResizeObserver(() => syncStorage());
+  storageObserver.observe(storage);
+  void document.fonts.ready.then(() => syncStorage()).catch(() => undefined);
 
   return { root, overlay, render, refreshUsage };
 }

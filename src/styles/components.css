@@ -19,7 +19,7 @@
   min-width: 0;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: clamp(18px, 5vh, 26px);
+  font-size: clamp(22px, 5vw, 30px);
   line-height: 1.12;
   letter-spacing: normal;
   white-space: nowrap;
@@ -97,7 +97,7 @@
   padding: 0;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: clamp(16px, 4.4vh, 22px);
+  font-size: clamp(16px, 2.8vw, 22px);
   line-height: 1.2;
   opacity: 0.45;
   white-space: nowrap;
@@ -139,7 +139,7 @@
 .skip {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: clamp(22px, 14cqh, 44px);
+  font-size: clamp(28px, 5vw, 44px);
   line-height: 1;
   white-space: nowrap;
 }
@@ -150,7 +150,7 @@
 }
 
 .play svg {
-  width: clamp(46px, 32cqh, 96px);
+  width: clamp(64px, 10vw, 96px);
   height: auto;
   overflow: visible;
 }
@@ -213,7 +213,7 @@
   height: 100%;
   display: block;
   touch-action: none;
-  cursor: ew-resize;
+  cursor: pointer;
 }
 
 .scrub.is-empty .wave {
@@ -248,10 +248,19 @@
 }
 
 .lib-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lib-heading-line {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(8px, 2vw, 14px);
   min-width: 0;
 }
 
 .lib-title {
+  flex: 0 0 auto;
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -260,7 +269,9 @@
 }
 
 .lib-sub {
-  margin: 3px 0 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
   font-family: var(--font-body);
   font-style: italic;
   font-weight: 400;
@@ -311,35 +322,52 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: 10px;
+  row-gap: 2px;
   flex: 0 0 auto;
   width: 100%;
   padding-block: 4px;
 }
 
 .lib-main {
-  display: flex;
-  flex: 1 1 100%;
+  flex: 1 1 16rem;
   min-width: 0;
 }
 
-.lib-load {
-  flex: 1 1 auto;
+.lib-title-line {
+  display: flex;
+  align-items: center;
   min-width: 0;
-  padding: clamp(6px, 1.5vh, 12px) 0;
+  height: 44px;
+}
+
+.lib-load {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
   text-align: left;
+}
+
+.lib-load[hidden],
+.lib-rename-input[hidden] {
+  display: none;
 }
 
 .lib-actions {
   display: flex;
-  flex: 1 1 100%;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
   gap: clamp(10px, 3vw, 22px);
-  margin-top: -2px;
+  margin-left: auto;
 }
 
 .lib-rename,
-.lib-download {
+.lib-download,
+.lib-del {
+  flex: 0 0 auto;
+  min-width: 44px;
   min-height: 44px;
   padding: 0 2px;
   font-family: var(--font-body);
@@ -355,7 +383,8 @@
 }
 
 .lib-rename:hover:not(:disabled),
-.lib-download:hover:not(:disabled) {
+.lib-download:hover:not(:disabled),
+.lib-del:hover:not(:disabled) {
   opacity: 1;
 }
 
@@ -363,103 +392,22 @@
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: clamp(6px, 1.5vh, 12px) 0;
+  height: 28px;
+  padding: 4px;
   border: 0;
-  border-bottom: 1px solid currentColor;
-  border-radius: 0;
+  border-radius: var(--radius);
+  outline: none;
   background: none;
+  box-shadow: var(--inset-shadow);
   color: inherit;
   font-family: var(--font-display);
   font-weight: 500;
   font-size: 17px;
-  line-height: 1.2;
+  line-height: 20px;
 }
 
-@media (min-width: 40rem) {
-  .lib-row {
-    flex-wrap: nowrap;
-    padding-block: 2px;
-  }
-
-  .lib-main {
-    flex: 1 1 auto;
-  }
-
-  .lib-actions {
-    flex: 0 0 auto;
-    margin-top: 0;
-  }
-}
-
-.lib-row-title {
-  display: block;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 17px;
-  line-height: 1.2;
-  opacity: 0.75;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lib-row-title.is-current {
-  opacity: 1;
-}
-
-.lib-row.is-loading .lib-row-title {
-  opacity: 1;
-}
-
-.lib-load:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
-.lib-row-meta {
-  display: block;
-  margin-top: 2px;
-  font-family: var(--font-body);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 14px;
-  line-height: 1.2;
-  opacity: 0.45;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lib-del {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 44px;
-  min-height: 44px;
-  font-family: var(--font-display);
-  font-weight: 300;
-  font-size: 22px;
-  line-height: 1;
-  opacity: 0.25;
-}
-
-.lib-del:hover {
-  opacity: 1;
-}
-
-.lib-del.is-armed {
-  min-width: 0;
-  padding: 0 4px;
-  font-family: var(--font-body);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 14px;
-  opacity: 1;
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+.lib-rename-input:focus-visible {
+  outline: none;
 }
 
 .lib-empty {
@@ -533,17 +481,22 @@
 .lib-name-input {
   flex: 1 1 8rem;
   min-width: 0;
-  min-height: 44px;
-  padding: 4px 0;
+  height: 28px;
+  padding: 4px;
   border: 0;
-  border-bottom: 1px solid currentColor;
-  border-radius: 0;
+  border-radius: var(--radius);
+  outline: none;
   background: none;
+  box-shadow: var(--inset-shadow);
   color: inherit;
   font-family: var(--font-display);
   font-weight: 500;
   font-size: 17px;
-  line-height: 1.2;
+  line-height: 20px;
+}
+
+.lib-name-input:focus-visible {
+  outline: none;
 }
 
 .lib-name-actions {
@@ -588,7 +541,7 @@
   width: auto;
   padding: 12px 22px;
   border: var(--rule) solid currentColor;
-  border-radius: 0;
+  border-radius: var(--radius);
   background: none;
   font-family: var(--font-display);
   font-weight: 500;
@@ -607,6 +560,9 @@
 
 .lib-storage {
   flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   min-width: 0;
   margin: 0;
   font-family: var(--font-body);
@@ -616,16 +572,107 @@
   line-height: 1.4;
 }
 
-.lib-storage-note {
+.lib-storage-part {
+  flex: 0 0 auto;
+  white-space: nowrap;
   opacity: 0.35;
 }
 
+.lib-storage-dot {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  white-space: nowrap;
+  opacity: 0.35;
+}
+
+.lib-storage.is-stacked .lib-storage-part {
+  flex: 1 1 100%;
+}
+
+.lib-storage.is-stacked .lib-storage-dot {
+  display: none;
+}
+
 .lib-persist {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font: inherit;
   opacity: 0.55;
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+.lib-persist:hover {
+  opacity: 1;
+}
+
+.lib-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--pad-left) var(--pad-right);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.lib-modal[hidden] {
+  display: none;
+}
+
+.lib-modal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(20px, 5vh, 32px);
+  width: min(30rem, 100%);
+}
+
+.lib-modal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(20px, 5vw, 26px);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.lib-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5vw, 40px);
+}
+
+.lib-modal-cancel,
+.lib-modal-delete {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.lib-modal-cancel {
+  opacity: 0.55;
+}
+
+.lib-modal-delete {
+  opacity: 1;
+}
+
+.lib-modal-cancel:hover,
+.lib-modal-delete:hover {
+  opacity: 1;
 }
 
 .lib-input {

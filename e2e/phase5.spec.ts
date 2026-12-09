@@ -187,21 +187,31 @@ test('Escape closes the library and returns focus to the opener', async ({ page 
   expect(booted.errors).toEqual([]);
 });
 
-test('delete re-arms after three seconds instead of deleting', async ({ page }) => {
+test('delete never arms: escape and cancel close the modal and keep the row', async ({ page }) => {
   const booted = await boot(page);
   await importFiles(page, [TONE]);
   const del = page.locator('.lib-del');
-  await del.click();
+  const dialog = page.locator('.lib-modal');
   await expect(del).toHaveText('delete');
-  await expect(del).toHaveAttribute('aria-label', 'confirm delete tone-12s');
-  await page.waitForTimeout(3200);
-  await expect(del).toHaveText('×');
+
   await del.click();
-  await expect(del).toHaveText('delete');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(page.locator('.lib-row')).toHaveCount(1);
-  await expect(del).toHaveAttribute('aria-label', 'confirm delete tone-12s');
+  await expect(del).toHaveText('delete');
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.className ?? ''))
+    .toContain('lib-del');
+
   await del.click();
-  await expect(page.locator('.lib-row')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.lib-modal-delete')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.lib-modal-cancel')).toBeFocused();
+  await page.locator('.lib-modal-cancel').click();
+  await expect(page.locator('.lib-row')).toHaveCount(1);
   expect(booted.errors).toEqual([]);
 });
 
@@ -509,17 +519,57 @@ test('a twenty-five minute decoded buffer is refused with a library error line',
   expect(booted.errors).toEqual([]);
 });
 
-test('the fine HUD prints the real multiplier at the floor', async ({ page }) => {
+test('landscape type is strictly larger than portrait type', async ({ page }) => {
   const booted = await boot(page, '/?fixture=1');
-  const box = await page.locator('canvas.wave').boundingBox();
-  if (!box) throw new Error('missing canvas');
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + 100, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 120, y - 234, { steps: 10 });
-  await expect(page.locator('.time.total')).toHaveText('fine ×0.035');
-  await page.mouse.up();
-  await expect(page.locator('.time.total')).toHaveText('0:12');
+  const measure = async () =>
+    page.evaluate(() => {
+      const font = (selector: string) => {
+        const node = document.querySelector<HTMLElement>(selector);
+        if (!node) throw new Error(`missing ${selector}`);
+        return parseFloat(getComputedStyle(node).fontSize);
+      };
+      const play = document.querySelector<SVGElement>('.play svg');
+      if (!play) throw new Error('missing play icon');
+      return {
+        title: font('.title'),
+        speed: font('.speed'),
+        skip: font('.skip'),
+        play: play.getBoundingClientRect().width,
+      };
+    });
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  const portrait = await measure();
+  await page.setViewportSize({ width: 844, height: 390 });
+  const landscape = await measure();
+  console.log(
+    `[type] portrait title=${portrait.title} speed=${portrait.speed} skip=${portrait.skip} play=${portrait.play}`,
+  );
+  console.log(
+    `[type] landscape title=${landscape.title} speed=${landscape.speed} skip=${landscape.skip} play=${landscape.play}`,
+  );
+  expect(landscape.title).toBeGreaterThan(portrait.title);
+  expect(landscape.speed).toBeGreaterThan(portrait.speed);
+  expect(landscape.skip).toBeGreaterThan(portrait.skip);
+  expect(landscape.play).toBeGreaterThan(portrait.play);
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  const metrics = await page.evaluate(() => {
+    const app = document.querySelector<HTMLElement>('#app');
+    if (!app) throw new Error('missing app');
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      appWidth: app.scrollWidth,
+      appHeight: app.scrollHeight,
+    };
+  });
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.height + 1);
+  expect(metrics.appWidth).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.appHeight).toBeLessThanOrEqual(metrics.height + 1);
   expect(booted.errors).toEqual([]);
 });
 

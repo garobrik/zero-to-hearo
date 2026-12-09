@@ -7,9 +7,11 @@ no chrome.
 
 ## 1. The three laws
 
-1. **No chrome.** No border-radius, no box-shadow, no background fills, no cards, no
-   gradients. `border-radius: 0` globally. Structure comes from type and space — no rules
-   at all, and no decorative squiggles.
+1. **No chrome.** No background fills, no cards, no gradients, no decorative rules.
+   `border-radius: 0` globally, with one requested exception: every `button` and `input`
+   has a **5px** radius, including the boxed `add audio files` button. Naming and rename
+   inputs also carry a soft `inset 0 0 3px 0 grey` shadow. Everything else stays square,
+   and structure still comes from type and space.
 2. **No greys.** There is no muted-text token. De-emphasis is done with *italic* type and
    with **opacity on currentColor** (this app's one deliberate extension — a scrubber needs
    a played/unplayed distinction that a real print page never needed).
@@ -25,6 +27,8 @@ no chrome.
   --fg: #111400;          /* near-black olive */
   --rule: 3px;            /* the only border weight in the design */
   --stroke: 2px;          /* waveform stroke */
+  --radius: 5px;          /* buttons and inputs only */
+  --inset-shadow: inset 0 0 3px 0 grey;  /* naming / rename inputs */
   --font-body: 'Literata', ui-serif, Georgia, serif;
   --font-display: 'Fraunces', ui-serif, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -65,9 +69,10 @@ reset `wght`). Rounded terminals are baked into the file.
 | --- | --- | --- | --- |
 | body / meta / labels | Literata | 400 | 15–16px |
 | meta, hints (the italic voice) | Literata italic | 400 | 14–15px |
-| track title, section heads | Fraunces | 500–600 | clamp(18px, 5vh, 26px) |
-| transport numerals (`−5s`) | Fraunces | 500 | clamp(22px, 14cqh, 44px) |
-| speed options | Fraunces | 500 | clamp(16px, 4.4vh, 22px) |
+| track title, section heads | Fraunces | 500–600 | clamp(22px, 5vw, 30px) |
+| transport numerals (`−5s`) | Fraunces | 500 | clamp(28px, 5vw, 44px) |
+| speed options | Fraunces | 500 | clamp(16px, 2.8vw, 22px) |
+| play icon | stroke | — | clamp(64px, 10vw, 96px) |
 | timecodes | Fraunces italic | 400 | 15px, `font-variant-numeric: tabular-nums` |
 
 Sentence case everywhere, lowercase for labels and buttons (`library`, `add audio`,
@@ -127,7 +132,10 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
 
 - **Timecodes**: Fraunces italic, tabular nums, `opacity:.55`, `min-width:5.4ch`.
   While dragging, elapsed goes to `opacity:1` and shows centiseconds (`0:42.37`).
-- **Canvas**: `flex:1; height:100%; touch-action:none; cursor:ew-resize`.
+  The total always stays `formatTime(duration)`, so the canvas cannot grow or shrink
+  during a drag.
+- **Canvas**: `flex:1; height:100%; touch-action:none; cursor:pointer` when loaded,
+  `default` when empty.
   Draw at devicePixelRatio. Buckets = `floor(cssWidth / 2)` (≈2px per bucket), each
   min/max taken from a precomputed 2048-bucket peak array (resampled, not re-analysed).
 - **Gesture scale**: `secPerPx = duration / canvasWidth`. At rest the playhead moves 1:1
@@ -141,9 +149,6 @@ Single baseline row, `display:flex; align-items:center; gap:14px`:
   - played portion: redraw the same path clipped to `x < playhead`, `alpha 1`
 - **Playhead**: 2px vertical line, `currentColor`, full canvas height minus 8px,
   round caps. Drawn last.
-- **HUD (fine-tune)**: during a drag, the right-hand timecode is replaced by
-  `fine ×0.04` (italic, `opacity:.55`) with no layout shift. Below `×0.35` it shows
-  "fine"; at/above `×0.35` it shows the normal duration.
 - Empty state: only centred italic `add audio to begin` (Literata italic, 15px, `.55`) on
   an otherwise blank canvas — and the whole row is inert.
 - `role="slider"`, `aria-label="playhead"`, `aria-valuemin=0`, `aria-valuemax=duration`,
@@ -158,9 +163,10 @@ and the full row height, with `display:grid; place-items:center` so its label si
 middle of the whole tap target. There are no gaps between the three targets.
 
 - **−5s / +5s**: `<button>` with text `−5s` / `+5s`, Fraunces 500,
-  `clamp(22px, 14cqh, 44px)`, `background:none; border:0`. On `:active` → `translateY(1px)`
+  `clamp(28px, 5vw, 44px)`, `background:none; border:0`. On `:active` → `translateY(1px)`
   only; no underline. Press-and-hold after 380ms repeats every 110ms.
-- **Play/pause**: inline SVG, 3px round-cap strokes, `clamp(46px, 32cqh, 96px)`.
+- **Play/pause**: inline SVG, 3px round-cap strokes, `clamp(64px, 10vw, 96px)`.
+  Width-driven sizes mean the transport is larger in landscape than in portrait.
   Play = open triangle; pause = two rounded bars. Same `:active` treatment.
   `aria-label` toggles `play`/`pause`.
 - Disabled (no track): `opacity:.22`, no underline.
@@ -172,7 +178,7 @@ middle of the whole tap target. There are no gaps between the three targets.
 
 - **Title line**: `flex; align-items:center; justify-content:space-between; gap:24px`.
   - left: `<button>` wrapping the track title, Fraunces 500,
-    `clamp(18px, 5vh, 26px)`, single line, ellipsis. Clicking it opens the library.
+    `clamp(22px, 5vw, 30px)`, single line, ellipsis. Clicking it opens the library.
   - right: `<button>` `library →` — Literata italic 400, 15px, `.55`, **solid 1px
     underline at offset 3px**, with an invisible hit area around it.
 - **Meta**: Literata italic 14px, `.45`, one line. It carries transient state notices only
@@ -185,9 +191,9 @@ middle of the whole tap target. There are no gaps between the three targets.
 scrubber. No label.
 
 - Six `<button role="radio">`s: `×0.33` `×0.5` `×0.6` `×0.75` `×0.9` `×1.0`, Fraunces 500,
-  `clamp(16px, 4.4vh, 22px)`, each at least 44px tall.
+  `clamp(16px, 2.8vw, 22px)`, each at least 44px tall.
 - `gap: clamp(8px, 2vw, 24px)` — tight enough that all six fit on one line at 375px wide
-  without dropping below 15px.
+  without dropping below 16px.
 - selected: `opacity:1`, solid 1px underline; unselected: `opacity:.45`, hover `.7`.
 - `role="radiogroup"` with `aria-label="playback speed"`.
 
@@ -197,21 +203,31 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
 **No transition** — it appears instantly, like a navigation.
 
 - Header: `library` (Fraunces 600, 26px) left; `close ×` right (Fraunces 300, 30px,
-  `.55`, 44px target). Small italic subtitle: `3 pieces`.
+  `.55`, 44px target). The small italic `3 pieces` count sits on the same baseline line
+  as the heading; while a row is decoding that slot reads `reading {title}…` instead.
+  The error line stays below.
 - Rows (max-width 46rem, left-aligned), separated by padding alone, no rules:
   - first line: title (Fraunces 500, 17px) — `opacity 1` if it's the loaded track, else `.75`
-  - second line: meta italic 14px `.45` — `4:07 · m4a · 6.1 MB · added 2 days ago`;
-    `reading…` while that row is decoding (the row keeps its height, title goes to `1`).
-    No spinner: the word is the state.
-  - title and meta are one button that loads the track and closes the sheet.
-  - actions: `rename` and `download` (Literata italic 14px `.55`, solid 1px underline,
-    44px targets) plus the `×` delete (Fraunces 300, 22px, `.25` → `1` on hover, 44px
-    target). Below 40rem the action line wraps under the title and right-aligns; from
-    40rem it sits beside the title, so the title is never squeezed at 375px.
-  - rename swaps the title/meta block for an `<input>` prefilled with the current title
-    and selected; enter or blur commits, escape restores. The input is a sibling of the
-    load button, never inside it. Rename and download are disabled only on the row being
-    decoded (`loadingId`), so the loading row cannot change or export itself mid-read.
+  - second line: meta italic 14px `.45` — `4:07 · 6.1 MB`; `reading…` while that row is
+    decoding (the row keeps its height, title goes to `1`). No spinner: the word is the
+    state. The mime type and added timestamp remain in IndexedDB but are not displayed.
+  - the title is a load `<button>`; the meta line below is display-only. Loading closes
+    the sheet.
+  - actions: `rename`, `download` and `delete` (Literata italic 14px `.55`, solid 1px
+    underline, 44px targets). They sit on the title/meta line when they fit, and when
+    they do not, all three wrap together onto one right-aligned line. `.lib-main` has a
+    `16rem` flex basis, so 375px portrait wraps and 667×375 / 844×390 stay inline. No
+    action is ever split from the other two.
+  - `delete` always reads the whole word and opens a `role="dialog"` `aria-modal`
+    confirmation labelled with the track title. `cancel` (`Esc` too) keeps the row and
+    returns focus to the delete button; `delete` removes it. No arming timer, no `×`
+    state.
+  - rename swaps only the title line for an `<input>` prefilled with the current title
+    and selected; the meta stays visible, the 44px title line keeps its height, and the
+    action block does not move. Enter or blur commits, escape restores. The input is a
+    sibling of the load button, never inside it. Rename and download are disabled only
+    on the row being decoded (`loadingId`), so the loading row cannot change or export
+    itself mid-read.
 - Empty state: centred `no audio yet` (Fraunces italic 20px `.5`) +
   `drop files anywhere — screen recordings too`; the add button stays in the footer.
 - Footer, normal: one row, storage on the left and `add audio files` on the right.
@@ -223,12 +239,17 @@ Full-screen sheet, `position:fixed; inset:0; background:var(--bg)`, `z-index:20`
   they import immediately with derived titles and are renamed per row afterwards.
   - `add audio files` button — **content-width, not full-bleed**, aligned bottom-right
     (a full-width 3px frame is the loudest thing in the app and fights the typography).
-    `border: var(--rule) solid currentColor; background:none; border-radius:0;
+    `border: var(--rule) solid currentColor; background:none; border-radius:var(--radius);
      padding: 12px 22px; font-family: var(--font-display); font-weight:500; font-size:16px`.
     This is the *only* boxed element in the app; it echoes the site's 3px blockquote rule.
+  - Naming and rename inputs: no border, no outline (including `:focus-visible`), no
+    `min-height`, `padding: 4px`, `border-radius: var(--radius)` and
+    `box-shadow: var(--inset-shadow)`.
   - Storage line, italic 13px `.35`: `persistent storage granted` /
-    `grant persistent storage` (a solid-1px-underlined button). It takes the remaining width
-    and wraps at narrow portrait widths rather than pushing the button off-screen.
+    `grant persistent storage` (a solid-1px-underlined, 44px-tall button). Each section is
+    `white-space:nowrap`; measured `is-stacked` toggling puts whole sections on their own
+    lines and hides the `·`, so the phrase never breaks mid-word. Wide screens show one
+    line with the dot.
   - No file-type list: the `accept` attribute and error copy carry the formats.
 - Drag-and-drop: entire window accepts `dragenter/dragover/drop`, shows a 3px solid
   inset outline frame + centred italic `drop to add` while hovering.
@@ -273,6 +294,9 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | name add | `add` |
 | name cancel | `cancel` |
 | row rename | `rename` |
+| row delete | `delete` |
+| delete confirm title | `delete “{title}”?` |
+| delete confirm | `delete` |
 | row download | `download` |
 | drop | `drop to add` |
 | decoding | `reading {name}…` |
@@ -295,13 +319,13 @@ Lowercase, no exclamation marks, no emoji, no "Oops!".
 | error download | `could not download that piece` |
 | storage ok | `persistent storage granted` |
 | storage ask | `grant persistent storage` |
-| fine | `fine ×{factor}` |
 | seconds | `s` |
 
 ## 8. Interaction feel
 
 - Every control is a real `<button>`; keyboard focus uses the UA outline with
-  `outline-offset: 3px` (the site sets no custom focus ring and neither do we).
+  `outline-offset: 3px`. The naming and rename text inputs are the exception: their
+  outline is removed and the inset grey shadow carries the focus state.
 - `:active` states are the only "animation": a 1px downward shift. No fades, no easing.
 - Underlines are **solid, 1px, `currentColor`, offset 3px** — never wavy.
 - `prefers-reduced-motion` changes nothing because nothing moves.

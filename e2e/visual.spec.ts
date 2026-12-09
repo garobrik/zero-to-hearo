@@ -136,7 +136,7 @@ test('scrubbing', async ({ page }) => {
   await page.mouse.move(box.x + 120, y);
   await page.mouse.down();
   await page.mouse.move(box.x + 180, y - 200, { steps: 12 });
-  await expect(page.locator('.time.total')).toHaveText(/^fine ×0\.\d{3}$/);
+  await expect(page.locator('.time.total')).toHaveText('0:12');
   await shot(page, 'scrubbing');
   await page.mouse.up();
 });
@@ -183,13 +183,14 @@ test('library empty', async ({ page }) => {
   await shot(page, 'library-empty');
 });
 
-test('delete armed', async ({ page }) => {
+test('delete confirm', async ({ page }) => {
   await boot(page);
   await importFiles(page, [TONE, SECOND, THIRD]);
   const remove = page.locator('.lib-del').first();
   await remove.click();
-  await expect(remove).toHaveText('delete');
-  await shot(page, 'delete-armed');
+  await expect(page.locator('.lib-modal')).toBeVisible();
+  await expect(page.locator('.lib-modal-cancel')).toBeFocused();
+  await shot(page, 'delete-confirm');
 });
 
 test('trim', async ({ page }) => {

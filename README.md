@@ -6,7 +6,7 @@ without changing pitch, and scrub back to the phrase. static, no backend, no acc
 ## gestures
 
 - drag across the waveform → scrub, relative to the current position
-- drag up while scrubbing → finer (down to ×0.035); the right timecode shows the factor
+- drag up while scrubbing → finer (down to ×0.035); the total timecode stays fixed
 - tap the waveform → jump to that fraction of the track
 - hold −5s / +5s → one step, then repeat every 110 ms
 

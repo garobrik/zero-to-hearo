@@ -271,6 +271,81 @@ test.describe('layout', () => {
     await expect(selected).toHaveCount(1);
     await expect(selected).toHaveText('×0.75');
     await expect(page.locator('.play')).toHaveAttribute('data-state', 'paused');
+    expect(
+      await page.locator('canvas.wave').evaluate((node) => getComputedStyle(node).cursor),
+    ).toBe('pointer');
+  });
+
+  test('the storage line wraps whole sections and drops the dot', async ({ page }) => {
+    await boot(page);
+    await page.locator('.lib-open').click();
+    await expect(page.locator('.library')).toBeVisible();
+    await expect(page.locator('.lib-storage')).toContainText('cached');
+    const storageParts = page.locator('.lib-storage-part');
+    await expect(storageParts).toHaveCount(2);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settle(page);
+    await expect
+      .poll(() => page.locator('.lib-storage').getAttribute('class'))
+      .not.toContain('is-stacked');
+    const wide = await page.evaluate(() => {
+      const storage = document.querySelector<HTMLElement>('.lib-storage');
+      const dot = document.querySelector<HTMLElement>('.lib-storage-dot');
+      const partNodes = [...document.querySelectorAll<HTMLElement>('.lib-storage-part')];
+      if (!storage || !dot || partNodes.length !== 2) throw new Error('missing storage line');
+      const boxes = partNodes.map((part) => part.getBoundingClientRect());
+      return {
+        dotDisplay: getComputedStyle(dot).display,
+        tops: boxes.map((box) => box.top),
+        bottoms: boxes.map((box) => box.bottom),
+        lefts: boxes.map((box) => box.left),
+        rights: boxes.map((box) => box.right),
+        texts: partNodes.map((part) => part.textContent),
+        scrollWidth: storage.scrollWidth,
+        width: storage.clientWidth,
+        persistHeight: partNodes[1]!.tagName === 'BUTTON' ? boxes[1]!.height : 44,
+      };
+    });
+    expect(wide.dotDisplay).not.toBe('none');
+    expect(Math.max(...wide.tops)).toBeLessThan(Math.min(...wide.bottoms));
+    expect(wide.lefts[1]!).toBeGreaterThan(wide.rights[0]!);
+    expect(wide.texts[0]).toContain('cached');
+    expect(wide.texts[1]).toMatch(/^(grant persistent storage|persistent storage granted)$/);
+    expect(wide.scrollWidth).toBeLessThanOrEqual(wide.width + 1);
+    if (wide.texts[1] === 'grant persistent storage') {
+      expect(wide.persistHeight).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await settle(page);
+    await expect
+      .poll(() => page.locator('.lib-storage').getAttribute('class'))
+      .toContain('is-stacked');
+    const narrow = await page.evaluate(() => {
+      const storage = document.querySelector<HTMLElement>('.lib-storage');
+      const dot = document.querySelector<HTMLElement>('.lib-storage-dot');
+      const partNodes = [...document.querySelectorAll<HTMLElement>('.lib-storage-part')];
+      if (!storage || !dot || partNodes.length !== 2) throw new Error('missing storage line');
+      const boxes = partNodes.map((part) => part.getBoundingClientRect());
+      const styles = partNodes.map((part) => getComputedStyle(part));
+      return {
+        dotDisplay: getComputedStyle(dot).display,
+        tops: boxes.map((box) => box.top),
+        texts: partNodes.map((part) => part.textContent),
+        whiteSpaces: styles.map((style) => style.whiteSpace),
+        scrollWidth: storage.scrollWidth,
+        width: storage.clientWidth,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(narrow.dotDisplay).toBe('none');
+    expect(narrow.tops[1]!).toBeGreaterThan(narrow.tops[0]! + 5);
+    expect(wide.texts[0]).toContain('cached');
+    expect(wide.texts[1]).toMatch(/^(grant persistent storage|persistent storage granted)$/);
+    expect(narrow.whiteSpaces).toEqual(['nowrap', 'nowrap']);
+    expect(wide.scrollWidth).toBeLessThanOrEqual(wide.width + 1);
+    expect(narrow.overflow).toBeLessThanOrEqual(0);
   });
 
   test('the library footer is one row with the add button bottom right', async ({ page }) => {
@@ -308,7 +383,7 @@ test.describe('layout', () => {
         };
       });
       expect(metrics.addBorder).toBe('3px');
-      expect(metrics.addRadius).toBe('0px');
+      expect(metrics.addRadius).toBe('5px');
       expect(metrics.add.right).toBeLessThanOrEqual(metrics.viewportWidth);
       expect(metrics.add.left).toBeGreaterThan(metrics.storage.left);
       expect(Math.abs(metrics.add.bottom - metrics.storage.bottom)).toBeLessThanOrEqual(2);

@@ -261,7 +261,6 @@ async function loadRecord(record: TrackRecord): Promise<void> {
       loadingId: null,
       error: null,
       scrubbing: false,
-      fine: 1,
       libraryOpen: false,
     });
     playhead.kick();
@@ -289,7 +288,6 @@ async function removeRecord(id: string): Promise<void> {
       position: 0,
       playing: false,
       scrubbing: false,
-      fine: 1,
     });
   } else {
     store.set({ tracks });
@@ -418,7 +416,6 @@ async function importScreenRecording(file: File, title: string): Promise<void> {
         loadingId: null,
         error: null,
         scrubbing: false,
-        fine: 1,
       });
       playhead.kick();
       haptic();

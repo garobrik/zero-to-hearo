@@ -1,27 +1,7 @@
-import { fineLabel, formatTime, spokenTime } from '../lib/format';
+import { formatTime, spokenTime } from '../lib/format';
 import type { AppState, TrackRecord } from '../state';
 import type { ShellRefs } from './shell';
 import { SPEEDS } from './shell';
-
-const MIME_LABELS: Record<string, string> = {
-  'audio/mp4': 'm4a',
-  'audio/x-m4a': 'm4a',
-  'audio/m4a': 'm4a',
-  'audio/mpeg': 'mp3',
-  'audio/mp3': 'mp3',
-  'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/wave': 'wav',
-  'audio/ogg': 'ogg',
-  'audio/flac': 'flac',
-  'audio/x-flac': 'flac',
-  'audio/opus': 'opus',
-};
-
-export function shortMime(mime: string): string {
-  const key = mime.toLowerCase().split(';')[0]?.trim() ?? '';
-  return MIME_LABELS[key] ?? key.split('/')[1] ?? 'audio';
-}
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
@@ -97,13 +77,7 @@ export function renderFromState(refs: ShellRefs, state: AppState): void {
   refs.scrub.classList.toggle('is-empty', !loaded);
   refs.scrub.classList.toggle('is-scrubbing', state.scrubbing);
   refs.elapsed.textContent = formatTime(position, { centis: state.scrubbing });
-  if (state.scrubbing && state.fine < 0.999) {
-    refs.total.textContent = fineLabel(state.fine);
-    refs.total.classList.add('is-hud');
-  } else {
-    refs.total.textContent = formatTime(duration);
-    refs.total.classList.remove('is-hud');
-  }
+  refs.total.textContent = formatTime(duration);
 
   setSliderAria(refs, position, duration);
 }

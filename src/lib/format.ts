@@ -35,12 +35,6 @@ export function spokenTime(sec: number): string {
   return parts.join(' ');
 }
 
-export function fineLabel(fine: number): string {
-  const safe = Number.isFinite(fine) && fine > 0 ? fine : 0;
-  const value = safe >= 0.1 ? safe.toFixed(2) : safe.toFixed(3);
-  return `fine ×${value}`;
-}
-
 export function speedLabel(value: number): string {
   const safe = Number.isFinite(value) && value > 0 ? value : 1;
   return `×${Number.isInteger(safe) ? safe.toFixed(1) : String(safe)}`;

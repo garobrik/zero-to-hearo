@@ -339,3 +339,213 @@ test('the action row and naming step fit at 375x667 and 844x390 without overflow
 
   expect(booted.errors).toEqual([]);
 });
+
+test('row actions sit beside the title, or wrap together as one block', async ({ page }) => {
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, [TONE, SECOND, THIRD]);
+  await expect(page.locator('.lib-row')).toHaveCount(3);
+  await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(0);
+
+  const first = page.locator('.lib-row').first();
+  await first.locator('.lib-rename').click();
+  await first
+    .locator('.lib-rename-input')
+    .fill('a very long title that must not split the actions');
+  await page.keyboard.press('Enter');
+  await expect(first.locator('.lib-row-title')).toHaveText(
+    'a very long title that must not split the actions',
+  );
+
+  for (const size of [
+    { width: 375, height: 667, wraps: true },
+    { width: 667, height: 375, wraps: false },
+    { width: 844, height: 390, wraps: false },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const rows = await page.locator('.lib-row').evaluateAll((nodes) =>
+      nodes.map((row) => {
+        const main = row.querySelector<HTMLElement>('.lib-main');
+        const actions = row.querySelector<HTMLElement>('.lib-actions');
+        if (!main || !actions) throw new Error('missing row parts');
+        const mainBox = main.getBoundingClientRect();
+        const actionBox = actions.getBoundingClientRect();
+        const buttons = [...actions.querySelectorAll<HTMLElement>('button')].map((button) => {
+          const box = button.getBoundingClientRect();
+          return { top: box.top, height: box.height };
+        });
+        return {
+          height: row.getBoundingClientRect().height,
+          mainBottom: mainBox.bottom,
+          actionTop: actionBox.top,
+          actionBottom: actionBox.bottom,
+          buttons,
+        };
+      }),
+    );
+
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.buttons).toHaveLength(3);
+      expect(Math.max(...row.buttons.map((b) => b.top))).toBeLessThanOrEqual(
+        Math.min(...row.buttons.map((b) => b.top)) + 1,
+      );
+      for (const button of row.buttons) expect(button.height).toBeGreaterThanOrEqual(44);
+    }
+
+    if (size.wraps) {
+      const row = rows[0]!;
+      expect(row.actionTop).toBeGreaterThanOrEqual(row.mainBottom - 1);
+      expect(row.height).toBeGreaterThan(90);
+    } else {
+      for (const row of rows) {
+        expect(row.actionTop).toBeLessThan(row.mainBottom - 1);
+        expect(row.height).toBeLessThan(90);
+      }
+    }
+    const metrics = await overflow(page);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(size.width + 1);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(size.height + 1);
+  }
+
+  expect(booted.errors).toEqual([]);
+});
+
+test('rename keeps the row height, the meta and the action positions', async ({ page }) => {
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, [TONE, SECOND]);
+  await expect(page.locator('.lib-row')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => window.__zth?.duration() ?? 0)).toBeGreaterThan(0);
+
+  for (const size of [
+    { width: 844, height: 390 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const row = page.locator('.lib-row').first();
+    const rename = row.locator('.lib-rename');
+    const meta = row.locator('.lib-row-meta');
+    const metaBefore = await meta.innerText();
+    const before = await row.evaluate((node) => {
+      const rowBox = node.getBoundingClientRect();
+      return {
+        height: rowBox.height,
+        actions: [...node.querySelectorAll('.lib-actions button')].map((button) => {
+          const box = button.getBoundingClientRect();
+          return { top: box.top, left: box.left };
+        }),
+      };
+    });
+
+    await rename.click();
+    await expect(row.locator('.lib-rename-input')).toBeVisible();
+    await expect(meta).toBeVisible();
+    await expect(meta).toHaveText(metaBefore);
+    const after = await row.evaluate((node) => {
+      const rowBox = node.getBoundingClientRect();
+      return {
+        height: rowBox.height,
+        actions: [...node.querySelectorAll('.lib-actions button')].map((button) => {
+          const box = button.getBoundingClientRect();
+          return { top: box.top, left: box.left };
+        }),
+      };
+    });
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(2);
+    expect(after.actions).toHaveLength(3);
+    for (let i = 0; i < after.actions.length; i++) {
+      expect(Math.abs(after.actions[i]!.top - before.actions[i]!.top)).toBeLessThanOrEqual(2);
+      expect(Math.abs(after.actions[i]!.left - before.actions[i]!.left)).toBeLessThanOrEqual(2);
+    }
+    await page.keyboard.press('Escape');
+    await expect(row.locator('.lib-rename-input')).toBeHidden();
+  }
+
+  expect(booted.errors).toEqual([]);
+});
+
+test('naming and rename inputs share the inset grey style', async ({ page }) => {
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, TONE);
+  const inspect = (selector: string) =>
+    page.locator(selector).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        focused: document.activeElement === node,
+        border: style.borderTopWidth,
+        borderBottom: style.borderBottomWidth,
+        outline: style.outlineStyle,
+        padding: style.padding,
+        radius: style.borderTopLeftRadius,
+        shadow: style.boxShadow,
+        minHeight: style.minHeight,
+      };
+    });
+
+  const naming = await inspect('.lib-name-input');
+  console.log(`[input] naming ${JSON.stringify(naming)}`);
+  expect(naming.focused).toBe(true);
+  expect(naming.border).toBe('0px');
+  expect(naming.borderBottom).toBe('0px');
+  expect(naming.outline).toBe('none');
+  expect(naming.padding).toBe('4px');
+  expect(naming.radius).toBe('5px');
+  expect(naming.shadow).toContain('inset');
+  expect(naming.shadow).toContain('3px');
+  expect(naming.shadow).toMatch(/128,\s*128,\s*128/);
+  expect(naming.minHeight).toBe('auto');
+
+  await page.locator('.lib-name-add').click();
+  await expect(page.locator('.lib-row')).toHaveCount(1);
+  await page.locator('.lib-rename').click();
+  const rename = await inspect('.lib-rename-input');
+  console.log(`[input] rename ${JSON.stringify(rename)}`);
+  expect(rename.focused).toBe(true);
+  expect(rename.border).toBe('0px');
+  expect(rename.borderBottom).toBe('0px');
+  expect(rename.outline).toBe('none');
+  expect(rename.padding).toBe('4px');
+  expect(rename.radius).toBe('5px');
+  expect(rename.shadow).toContain('inset');
+  expect(rename.shadow).toContain('3px');
+  expect(rename.shadow).toMatch(/128,\s*128,\s*128/);
+  expect(rename.minHeight).toBe('auto');
+
+  expect(booted.errors).toEqual([]);
+});
+
+test('the pieces count shares the library heading line', async ({ page }) => {
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, [TONE, SECOND, THIRD]);
+  await expect(page.locator('.lib-row')).toHaveCount(3);
+  await expect(page.locator('.lib-sub')).toHaveText('3 pieces');
+
+  for (const size of [
+    { width: 375, height: 667 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const headingBoxes = await page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>('.lib-title');
+      const sub = document.querySelector<HTMLElement>('.lib-sub');
+      if (!title || !sub) throw new Error('missing library heading');
+      const t = title.getBoundingClientRect();
+      const s = sub.getBoundingClientRect();
+      return {
+        title: { top: t.top, bottom: t.bottom, right: t.right },
+        sub: { top: s.top, bottom: s.bottom, left: s.left },
+      };
+    });
+    expect(headingBoxes.sub.left).toBeGreaterThan(headingBoxes.title.right);
+    expect(headingBoxes.sub.top).toBeLessThan(headingBoxes.title.bottom);
+    expect(headingBoxes.sub.bottom).toBeGreaterThan(headingBoxes.title.top);
+  }
+
+  expect(booted.errors).toEqual([]);
+});

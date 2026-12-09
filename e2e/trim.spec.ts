@@ -127,7 +127,8 @@ test('a screen recording becomes a trimmed m4a that plays and survives a reload'
 
   await expect(page.locator('.lib-row')).toHaveCount(1);
   await expect(page.locator('.lib-row-title')).toHaveText('lecture capture');
-  await expect(page.locator('.lib-row-meta')).toContainText('· m4a ·');
+  await expect(page.locator('.lib-row-meta')).toHaveText(/^\d+:\d{2} · [\d.]+ (KB|MB|GB)$/);
+  await expect(page.locator('.lib-row-meta')).not.toContainText('m4a');
   await expect(page.locator('.library')).toBeVisible();
   await expect(page.locator('.lib-sub')).toHaveText('1 piece');
   await expect(page.locator('.title')).toHaveText('lecture capture');
@@ -158,7 +159,8 @@ test('a screen recording becomes a trimmed m4a that plays and survives a reload'
   await openLibrary(page);
   await expect(page.locator('.lib-row')).toHaveCount(1);
   await expect(page.locator('.lib-row-title')).toHaveText('lecture capture');
-  await expect(page.locator('.lib-row-meta')).toContainText('· m4a ·');
+  await expect(page.locator('.lib-row-meta')).toHaveText(/^\d+:\d{2} · [\d.]+ (KB|MB|GB)$/);
+  await expect(page.locator('.lib-row-meta')).not.toContainText('m4a');
 
   expect(booted.errors).toEqual([]);
   expect(booted.failed).toEqual([]);

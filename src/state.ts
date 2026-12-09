@@ -25,7 +25,6 @@ export interface AppState {
   error: string | null;
   libraryOpen: boolean;
   scrubbing: boolean;
-  fine: number;
 }
 
 export interface Store {
@@ -65,6 +64,5 @@ export function initialState(): AppState {
     error: null,
     libraryOpen: false,
     scrubbing: false,
-    fine: 1,
   };
 }
