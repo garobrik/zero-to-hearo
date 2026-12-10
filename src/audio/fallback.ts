@@ -83,6 +83,8 @@ export function createFallbackEngine(): AudioEngine {
         blockMs: 0,
         interval: 0,
         drift: 0,
+        mono: false,
+        preset: 'aligned',
       };
     },
     onEnd(cb) {

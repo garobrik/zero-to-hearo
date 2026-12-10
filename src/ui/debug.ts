@@ -10,6 +10,8 @@ export interface DebugStats {
   blockMs: number;
   interval: number;
   drift: number;
+  mono: boolean;
+  preset: 'aligned' | 'cheaper';
 }
 
 export interface DebugView {
@@ -41,6 +43,8 @@ export function mountDebug(root: HTMLElement, stats: () => DebugStats | null): D
       `blk ${s?.blockMs ?? 0}`,
       `int ${s?.interval ?? 0}`,
       `drift ${seconds(s?.drift ?? 0)}`,
+      s?.preset ?? 'aligned',
+      s?.mono ? 'mono' : 'stereo',
     ].join(' · ');
   }
 

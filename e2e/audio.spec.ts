@@ -110,3 +110,55 @@ test('the engine asks the context for a playback-sized buffer', async ({ page })
   expect(latency).toBeGreaterThanOrEqual(0.02);
   console.log(`[audio] baseLatency=${latency.toFixed(4)}s`);
 });
+
+async function seed(page: Page, settings: Record<string, boolean>): Promise<void> {
+  await page.addInitScript((value) => {
+    localStorage.setItem('zth.debug', JSON.stringify(value));
+  }, settings);
+}
+
+async function playToSignal(page: Page): Promise<number> {
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 5_000,
+  });
+  return (await read(page)).peak;
+}
+
+test('mono halves the stretcher output and still plays', async ({ page }) => {
+  await seed(page, { mono: true });
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect(stats?.mono).toBe(true);
+  expect(stats?.preset).toBe('aligned');
+  const peak = await playToSignal(page);
+  expect(peak).toBeGreaterThan(0.02);
+});
+
+test('the cheaper preset still plays', async ({ page }) => {
+  await seed(page, { cheap: true });
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect(stats?.preset).toBe('cheaper');
+  expect(stats?.mono).toBe(false);
+  const peak = await playToSignal(page);
+  expect(peak).toBeGreaterThan(0.02);
+});
+
+test('the silent loop can be left out', async ({ page }) => {
+  await seed(page, { keepAlive: false });
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  expect(await page.evaluate(() => document.querySelector('.keep-alive') === null)).toBe(true);
+  const peak = await playToSignal(page);
+  expect(peak).toBeGreaterThan(0.02);
+});

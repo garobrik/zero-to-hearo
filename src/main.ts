@@ -6,6 +6,7 @@ import { createEngine } from './audio/engine';
 import type { AudioEngine } from './audio/engine';
 import { ExtractError, extractAudioTrack, isVideoFile } from './audio/extract';
 import { wavBlob } from './audio/wav';
+import { read } from './lib/debugSettings';
 import { openLibrary as openTrackLibrary } from './lib/library';
 import type { Library } from './lib/library';
 import { tooLong, tooLongMessage } from './lib/limits';
@@ -205,6 +206,7 @@ scrubber = wireScrubber({
   seekTo: transport.seekTo,
 });
 
+const startup = read();
 const debugView = mountDebug(root, () => engine?.stats() ?? null);
 const devModal = mountDevModal((next) => debugView.setVisible(next.readout));
 
@@ -237,7 +239,7 @@ const trimSheet = mountTrimSheet();
 root.append(libraryView.root, libraryView.overlay, trimSheet.root, devModal.root);
 debugView.start();
 
-const keepAlive = createKeepAlive();
+const keepAlive = startup.keepAlive ? createKeepAlive() : null;
 const mediaSession = wireMediaSession({
   store,
   transport,
@@ -250,8 +252,8 @@ store.subscribe((state) => {
   renderFromState(refs, state);
   libraryView.render(state);
   // in the same user gesture: the silent element can only start while acting on a click
-  if (state.playing) keepAlive.start();
-  else keepAlive.stop();
+  if (state.playing) keepAlive?.start();
+  else keepAlive?.stop();
   mediaSession.sync();
 });
 renderFromState(refs, store.get());
@@ -687,7 +689,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   mediaSession.dispose();
-  keepAlive.dispose();
+  keepAlive?.dispose();
 });
 
 const observe = new ResizeObserver(() => playhead.frame());

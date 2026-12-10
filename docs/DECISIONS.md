@@ -343,8 +343,12 @@ recordings one at a time"), because the trim step is deliberately one recording 
   offsets overpromises. See `docs/research/audio-to-midi.md`.
 - Independent pitch shift: `schedule({semitones})` already works; no UI.
 
-## 14. A `?debug` readout for devices without a console
+## 14. A debug readout for devices without a console
 
-`?debug` adds a fixed, non-interactive readout of build, audio and latency stats plus safe-area
-and viewport numbers. It is absent without the parameter; `pointer-events:none` keeps it out of
-layout and scrolling, and it refreshes every 500 ms and on rotation/viewport resize.
+`?debug` cannot be used on the installed home-screen app, so the readout is unlocked by five
+taps within 1.5 s on the library heading instead. The four switches (`show readout`, `mono`,
+`cheaper preset`, `silent loop`) live in `localStorage['zth.debug']` and fall back to the
+defaults when the JSON, a value or the storage itself is missing. `mono` halves the DSP work
+but keeps the gain → analyser → destination graph unchanged, `cheaper` swaps the aligned
+interval for the vendor preset, and `silent loop` skips the iOS keep-alive element; the engine
+switches apply on reload, the readout applies at once.
