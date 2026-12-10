@@ -433,11 +433,7 @@
   background: none;
   box-shadow: var(--inset-shadow);
   color: inherit;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 17px;
-  letter-spacing: inherit;
-  line-height: 20px;
+  font: inherit;
 }
 
 .lib-rename-input:focus-visible {
@@ -631,7 +627,6 @@
 .lib-persist {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
   font: inherit;
   opacity: 0.55;
   text-decoration-line: underline;
