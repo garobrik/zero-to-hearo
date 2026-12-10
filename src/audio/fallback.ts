@@ -1,5 +1,7 @@
 import type { AudioEngine, AudioStats } from './engine';
+import { createAudioContext } from './context';
 import { wavBlob } from './wav';
+import { read } from '../lib/debugSettings';
 import { tooLong } from '../lib/limits';
 
 export function createFallbackEngine(): AudioEngine {
@@ -7,6 +9,7 @@ export function createFallbackEngine(): AudioEngine {
   audio.preservesPitch = true;
   audio.preload = 'auto';
 
+  const settings = read();
   let ctx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
   let frame = new Float32Array(2048);
@@ -29,7 +32,7 @@ export function createFallbackEngine(): AudioEngine {
 
   const graph = (): void => {
     if (ctx) return;
-    ctx = new AudioContext({ latencyHint: 'playback' });
+    ctx = createAudioContext(settings.rate);
     analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     frame = new Float32Array(analyser.fftSize);

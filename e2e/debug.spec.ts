@@ -14,9 +14,25 @@ function viewNumber(line: string, name: string): number {
   return Number(match![1]);
 }
 
-async function boot(page: Page): Promise<void> {
-  await page.goto('/');
+async function boot(page: Page, url = '/'): Promise<void> {
+  await page.goto(url);
   await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function bootFixture(page: Page): Promise<void> {
+  await boot(page, '/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+}
+
+async function reloadFixture(page: Page): Promise<void> {
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -33,6 +49,16 @@ async function readoutLines(page: Page): Promise<string[]> {
   await expect(readout).toBeVisible();
   await expect.poll(async () => (await readout.textContent()) ?? '').toMatch(/\d+ Hz/);
   return ((await readout.textContent()) ?? '').split('\n');
+}
+
+async function playToSignal(page: Page): Promise<void> {
+  await page.locator('.dev-modal-close').click();
+  if (await page.locator('.library').isVisible()) await page.locator('.lib-close').click();
+  await page.locator('.play').click();
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 4_000,
+  });
+  await page.locator('.play').click();
 }
 
 test('the readout lives only in the sheet', async ({ page }) => {
@@ -64,11 +90,13 @@ test('five taps on the library heading open the settings', async ({ page }) => {
   const modal = page.locator('.dev-modal');
   await expect(modal).toBeVisible();
   await expect(page.locator('.dev-modal-title')).toHaveText('debug');
-  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(3);
+  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(5);
   await expect(page.locator('.dev-option-label')).toHaveText([
     'mono',
     'cheaper preset',
     'silent loop',
+    'bigger hop',
+    'smaller block',
   ]);
   await expect(page.locator('.dev-modal-note')).toHaveText('engine switches apply on reload');
   await expect(page.locator('.dev-modal-reload')).toHaveText('reload');
@@ -112,6 +140,7 @@ test('the sheet readout reports build, audio and viewport stats', async ({ page 
   expect(lines).toHaveLength(3);
   expect(lines[0]).toMatch(STATS);
   expect(lines[1]).toMatch(TIMING);
+  expect(lines[1]).toContain('blk 120 · int 1536');
   expect(lines[2]).toMatch(VIEW);
 });
 
@@ -202,7 +231,14 @@ test('the switches persist and the readout reports them after a reload', async (
   await page.locator('.dev-modal input[data-key="keepAlive"]').uncheck();
 
   const stored = await page.evaluate(() => localStorage.getItem('zth.debug'));
-  expect(JSON.parse(stored ?? 'null')).toEqual({ mono: true, cheap: true, keepAlive: false });
+  expect(JSON.parse(stored ?? 'null')).toEqual({
+    mono: true,
+    cheap: true,
+    keepAlive: false,
+    bigHop: false,
+    smallBlock: false,
+    rate: 'native',
+  });
 
   await page.reload();
   await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
@@ -217,4 +253,94 @@ test('the switches persist and the readout reports them after a reload', async (
   expect(lines[0]).toMatch(STATS);
   expect(lines[0]).toContain('cheaper');
   expect(lines[0]).toContain('mono');
+});
+
+test('bigger hop reports int 3072 and still plays', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  await page.locator('.dev-modal input[data-key="bigHop"]').check();
+
+  await reloadFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  expect(lines[1]).toContain('blk 120 · int 3072');
+  await playToSignal(page);
+});
+
+test('smaller block reports blk 60 and still plays', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  await page.locator('.dev-modal input[data-key="smallBlock"]').check();
+
+  await reloadFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  expect(lines[1]).toContain('blk 60 · int 1536');
+  await playToSignal(page);
+});
+
+test('each sample rate is honoured and still plays', async ({ page }) => {
+  for (const [value, hz] of [
+    ['32000', 32000],
+    ['24000', 24000],
+  ] as const) {
+    await bootFixture(page);
+    await openSettings(page);
+    await expect(page.locator('.dev-modal input[name="dev-rate"]')).toHaveCount(3);
+    await page.locator(`.dev-modal input[name="dev-rate"][value="${value}"]`).check();
+
+    await reloadFixture(page);
+    await openSettings(page);
+    const lines = await readoutLines(page);
+    expect(lines[0]).toContain(`${hz} Hz`);
+    expect(lines[1]).toContain('blk 120 · int 1536');
+    await playToSignal(page);
+
+    await page.evaluate(() => localStorage.removeItem('zth.debug'));
+  }
+});
+
+test('cheap ignores the bigger hop switch', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  await page.locator('.dev-modal input[data-key="cheap"]').check();
+  await page.locator('.dev-modal input[data-key="bigHop"]').check();
+
+  await reloadFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect(stats?.preset).toBe('cheaper');
+  expect(lines[0]).toContain('cheaper');
+  expect(stats?.interval).not.toBe(3072);
+  expect(lines[1]).toContain(`blk ${stats?.blockMs} · int ${stats?.interval}`);
+});
+
+test('smaller block wins over bigger hop', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  await page.locator('.dev-modal input[data-key="smallBlock"]').check();
+  await page.locator('.dev-modal input[data-key="bigHop"]').check();
+
+  await reloadFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  expect(lines[1]).toContain('blk 60 · int 1536');
+});
+
+test('the total time opens the settings on five quick taps only', async ({ page }) => {
+  await bootFixture(page);
+  const total = page.locator('.time.total');
+  await expect(total).toBeVisible();
+
+  for (let i = 0; i < 5; i++) await total.click();
+  await expect(page.locator('.dev-modal')).toBeVisible();
+  await page.locator('.dev-modal-close').click();
+  await expect(page.locator('.dev-modal')).toBeHidden();
+
+  for (let i = 0; i < 5; i++) {
+    await total.click();
+    if (i < 4) await page.waitForTimeout(1600);
+  }
+  await expect(page.locator('.dev-modal')).toBeHidden();
 });

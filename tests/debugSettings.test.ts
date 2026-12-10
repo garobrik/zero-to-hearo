@@ -6,6 +6,9 @@ const DEFAULTS: DebugSettings = {
   mono: false,
   cheap: false,
   keepAlive: true,
+  bigHop: false,
+  smallBlock: false,
+  rate: 'native',
 };
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
@@ -62,6 +65,28 @@ describe('debugSettings', () => {
     expect(read()).toEqual({ ...DEFAULTS, mono: true, keepAlive: false });
   });
 
+  it('accepts the new switches and each known sample rate', () => {
+    vi.stubGlobal('localStorage', store({ bigHop: true, smallBlock: true, rate: '32000' }));
+    expect(read()).toEqual({ ...DEFAULTS, bigHop: true, smallBlock: true, rate: '32000' });
+
+    vi.stubGlobal('localStorage', store({ rate: '24000' }));
+    expect(read()).toEqual({ ...DEFAULTS, rate: '24000' });
+
+    vi.stubGlobal('localStorage', store({ rate: 'native' }));
+    expect(read()).toEqual(DEFAULTS);
+  });
+
+  it('falls back per field on unknown rates and non-boolean switches', () => {
+    vi.stubGlobal(
+      'localStorage',
+      store({ bigHop: 'true', smallBlock: 1, rate: '48000', mono: true }),
+    );
+    expect(read()).toEqual({ ...DEFAULTS, mono: true });
+
+    vi.stubGlobal('localStorage', store({ rate: 32000 }));
+    expect(read()).toEqual(DEFAULTS);
+  });
+
   it('survives storage that throws', () => {
     const throwing = {
       getItem: () => {
@@ -79,7 +104,14 @@ describe('debugSettings', () => {
   it('round-trips and writes the documented key', () => {
     const storage = memoryStorage();
     vi.stubGlobal('localStorage', storage);
-    const next: DebugSettings = { mono: true, cheap: true, keepAlive: false };
+    const next: DebugSettings = {
+      mono: true,
+      cheap: true,
+      keepAlive: false,
+      bigHop: true,
+      smallBlock: false,
+      rate: '24000',
+    };
     write(next);
     expect(JSON.parse(storage.getItem('zth.debug') ?? 'null')).toEqual(next);
     expect(read()).toEqual(next);

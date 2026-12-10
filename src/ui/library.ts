@@ -2,6 +2,7 @@ import { formatBytes, formatTime } from '../lib/format';
 import { cleanTitle, titleFromFileName } from '../lib/trackTitle';
 import type { AppState, TrackRecord } from '../state';
 import { el } from './dom';
+import { onQuintupleTap } from './taps';
 
 export interface LibraryUsage {
   usedBytes: number;
@@ -115,18 +116,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   );
 
   // the readout is the only instrument on a phone, so the heading opens its settings
-  // the window spans four one-second gaps so a tap pace that iOS will not zoom can still count
-  const TAP_COUNT = 5;
-  const TAP_WINDOW_MS = 6000;
-  let taps: number[] = [];
-  title.addEventListener('click', () => {
-    const now = performance.now();
-    taps = taps.filter((at) => now - at < TAP_WINDOW_MS);
-    taps.push(now);
-    if (taps.length < TAP_COUNT) return;
-    taps = [];
-    actions.dev();
-  });
+  onQuintupleTap(title, actions.dev);
 
   const foot = el('footer', { class: 'lib-foot' }, footMain, nameRow);
 

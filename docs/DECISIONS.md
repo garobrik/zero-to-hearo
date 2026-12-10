@@ -374,13 +374,19 @@ recordings one at a time"), because the trim step is deliberately one recording 
 ## 14. A debug readout in the settings sheet
 
 `?debug` cannot be used on the installed home-screen app, so the readout is unlocked by five
-taps within 1.5 s on the library heading and lives in the sheet itself — three mono lines of
-build/audio/viewport numbers, `user-select: text` so they can be copied by hand, on a 500 ms
-timer that only runs while the sheet is open. The three switches (`mono`, `cheaper preset`,
-`silent loop`) live in `localStorage['zth.debug']` and fall back to the defaults when the
-JSON, a value or the storage itself is missing. `mono` halves the DSP work but keeps the
+taps within 6 s on the library heading or on the transport's total time, and lives in the
+sheet itself — three mono lines of build/audio/viewport numbers, `user-select: text` so they
+can be copied by hand, on a 500 ms timer that only runs while the sheet is open. The switches
+(`mono`, `cheaper preset`, `silent loop`, `bigger hop`, `smaller block`, and a sample rate of
+`native`/`32 k`/`24 k`) live in `localStorage['zth.debug']` and fall back to the defaults when
+the JSON, a value or the storage itself is missing. `mono` halves the DSP work but keeps the
 gain → analyser → destination graph unchanged, `cheaper` swaps the aligned interval for the
-vendor preset, and `silent loop` skips the iOS keep-alive element; they apply on reload.
+vendor preset, `silent loop` skips the iOS keep-alive element, `bigger hop` moves the aligned
+interval from 1536 to 3072 samples, `smaller block` halves the block to 60 ms, and the rate
+choice asks the AudioContext for that rate. Precedence: `cheaper` ignores both timing
+switches, and `smaller block` ignores `bigger hop` because a 3072-sample hop will not fit a
+2880-sample block. They apply on reload, and the readout prints the effective `blk`/`int`
+alongside the context's real rate.
 The viewport line also reports a `100dvh` probe (`dvh`) beside `scrollY` (`sc`) and
 `visualViewport.offsetTop` (`vvt`), so a device report can tell a `dvh` that disagrees with
 the visible viewport from a page that was scrolled or offset.

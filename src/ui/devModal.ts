@@ -1,5 +1,5 @@
 import { read, write } from '../lib/debugSettings';
-import type { DebugSettings } from '../lib/debugSettings';
+import type { DebugRate } from '../lib/debugSettings';
 import type { DebugReadout } from './debug';
 import { el } from './dom';
 
@@ -9,10 +9,20 @@ export interface DevModal {
   close(): void;
 }
 
-const OPTIONS: { key: keyof DebugSettings; label: string }[] = [
+type BoolKey = 'mono' | 'cheap' | 'keepAlive' | 'bigHop' | 'smallBlock';
+
+const OPTIONS: { key: BoolKey; label: string }[] = [
   { key: 'mono', label: 'mono' },
   { key: 'cheap', label: 'cheaper preset' },
   { key: 'keepAlive', label: 'silent loop' },
+  { key: 'bigHop', label: 'bigger hop' },
+  { key: 'smallBlock', label: 'smaller block' },
+];
+
+const RATES: { value: DebugRate; label: string }[] = [
+  { value: 'native', label: 'native' },
+  { value: '32000', label: '32 k' },
+  { value: '24000', label: '24 k' },
 ];
 
 export function mountDevModal(readout: DebugReadout): DevModal {
@@ -37,6 +47,50 @@ export function mountDevModal(readout: DebugReadout): DevModal {
     );
     return { key: option.key, input, row };
   });
+
+  const rates = RATES.map((rate) => {
+    const input = el('input', {
+      class: 'dev-radio',
+      attrs: {
+        type: 'radio',
+        name: 'dev-rate',
+        value: rate.value,
+        'data-rate': rate.value,
+      },
+    });
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      settings = { ...settings, rate: rate.value };
+      write(settings);
+    });
+    return {
+      value: rate.value,
+      input,
+      row: el('label', { class: 'dev-radio-option' }, input, rate.label),
+    };
+  });
+
+  const optionRows = [
+    boxes.slice(0, 3).map((box) => box.row),
+    el(
+      'div',
+      { class: 'dev-option-pair' },
+      boxes.slice(3).map((box) => box.row),
+    ),
+    el(
+      'div',
+      { class: 'dev-rate' },
+      el('span', { class: 'dev-rate-label', text: 'sample rate' }),
+      el(
+        'div',
+        {
+          class: 'dev-rate-group',
+          attrs: { role: 'radiogroup', 'aria-label': 'sample rate' },
+        },
+        rates.map((rate) => rate.row),
+      ),
+    ),
+  ];
 
   const closeButton = el('button', {
     class: 'dev-modal-close',
@@ -69,11 +123,7 @@ export function mountDevModal(readout: DebugReadout): DevModal {
         attrs: { id: 'dev-modal-title' },
       }),
       readout.element,
-      el(
-        'div',
-        { class: 'dev-options' },
-        boxes.map((box) => box.row),
-      ),
+      el('div', { class: 'dev-options' }, optionRows),
       el('p', { class: 'dev-modal-note', text: 'engine switches apply on reload' }),
       el('div', { class: 'dev-modal-actions' }, reload, closeButton),
     ),
@@ -81,6 +131,7 @@ export function mountDevModal(readout: DebugReadout): DevModal {
 
   function sync(): void {
     for (const box of boxes) box.input.checked = settings[box.key];
+    for (const rate of rates) rate.input.checked = rate.value === settings.rate;
   }
 
   function open(): void {

@@ -3,8 +3,18 @@ import type { StretchNode } from 'signalsmith-stretch';
 import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';
-import { INTERVAL_SAMPLES, intervalMsFor } from './stretchConfig';
+import {
+  BIG_HOP_SAMPLES,
+  BLOCK_MS,
+  CHEAP_BLOCK_MS,
+  CHEAP_INTERVAL_MS,
+  INTERVAL_SAMPLES,
+  SMALL_BLOCK_MS,
+  intervalMsFor,
+} from './stretchConfig';
+import { createAudioContext } from './context';
 import { read } from '../lib/debugSettings';
+import type { DebugSettings } from '../lib/debugSettings';
 import { tooLong } from '../lib/limits';
 
 export type StretchPreset = 'aligned' | 'cheaper';
@@ -44,11 +54,29 @@ const LEAD = 0.02;
 const REPORTED_LEAD = 0.1;
 const DRIFT_LIMIT = 0.35;
 const END_SLACK = 0.02;
-const BLOCK_MS = 120;
 
 interface StretchSettings {
   mono: boolean;
   preset: StretchPreset;
+  blockMs: number;
+  interval: number;
+}
+
+function stretchSettings(settings: DebugSettings, sampleRate: number): StretchSettings {
+  if (settings.cheap) {
+    return {
+      mono: settings.mono,
+      preset: 'cheaper',
+      blockMs: CHEAP_BLOCK_MS,
+      interval: Math.round((CHEAP_INTERVAL_MS / 1000) * sampleRate),
+    };
+  }
+  return {
+    mono: settings.mono,
+    preset: 'aligned',
+    blockMs: settings.smallBlock ? SMALL_BLOCK_MS : BLOCK_MS,
+    interval: settings.bigHop && !settings.smallBlock ? BIG_HOP_SAMPLES : INTERVAL_SAMPLES,
+  };
 }
 
 function mixToMono(channels: Float32Array[]): Float32Array[] {
@@ -208,8 +236,8 @@ class StretchEngine implements AudioEngine {
       baseLatency: this.ctx.baseLatency,
       outputLatency: this.ctx.outputLatency,
       latency: this.stretchLatency,
-      blockMs: BLOCK_MS,
-      interval: INTERVAL_SAMPLES,
+      blockMs: this.settings.blockMs,
+      interval: this.settings.interval,
       drift: this.drift,
       mono: this.settings.mono,
       preset: this.settings.preset,
@@ -274,21 +302,20 @@ class StretchEngine implements AudioEngine {
 
 async function createStretchEngine(): Promise<AudioEngine> {
   const settings = read();
-  const mono = settings.mono;
-  const preset: StretchPreset = settings.cheap ? 'cheaper' : 'aligned';
-  const ctx = new AudioContext({ latencyHint: 'playback' });
+  const ctx = createAudioContext(settings.rate);
+  const setup = stretchSettings(settings, ctx.sampleRate);
   try {
     const node = await SignalsmithStretch(ctx, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
-      outputChannelCount: [mono ? 1 : 2],
+      outputChannelCount: [setup.mono ? 1 : 2],
     });
     if (settings.cheap) {
       await node.configure({ preset: 'cheaper' });
     } else {
       await node.configure({
-        blockMs: 120,
-        intervalMs: intervalMsFor(ctx.sampleRate),
+        blockMs: setup.blockMs,
+        intervalMs: intervalMsFor(ctx.sampleRate, setup.interval),
         splitComputation: true,
       });
     }
@@ -299,7 +326,7 @@ async function createStretchEngine(): Promise<AudioEngine> {
     node.connect(gain);
     gain.connect(analyser);
     analyser.connect(ctx.destination);
-    return new StretchEngine(ctx, node, gain, analyser, stretchLatency, { mono, preset });
+    return new StretchEngine(ctx, node, gain, analyser, stretchLatency, setup);
   } catch (error) {
     ctx.close().catch(() => undefined);
     throw error;

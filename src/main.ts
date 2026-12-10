@@ -30,6 +30,7 @@ import { wireScrubber } from './ui/scrubber';
 import type { Scrubber } from './ui/scrubber';
 import { mountShell } from './ui/shell';
 import type { ShellRefs } from './ui/shell';
+import { onQuintupleTap } from './ui/taps';
 import { wireTransport } from './ui/transport';
 import { mountTrimSheet } from './ui/trim';
 
@@ -209,6 +210,7 @@ scrubber = wireScrubber({
 const startup = read();
 const readout = mountDebug(() => engine?.stats() ?? null);
 const devModal = mountDevModal(readout);
+onQuintupleTap(refs.total, () => devModal.open());
 
 const libraryView = mountLibrary({
   load: (id) => {

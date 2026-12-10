@@ -750,13 +750,60 @@
 .dev-options {
   display: flex;
   flex-direction: column;
+  gap: 0;
+}
+
+.dev-option-pair {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 3vw, 24px);
+}
+
+.dev-option-pair .dev-option {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+.dev-rate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.dev-rate-label {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.dev-rate-group {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2vw, 14px);
+}
+
+.dev-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 2px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .dev-option {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
+  min-height: 44px;
   font-family: var(--font-body);
   font-weight: 400;
   font-size: 15px;
@@ -764,7 +811,8 @@
   cursor: pointer;
 }
 
-.dev-check {
+.dev-check,
+.dev-radio {
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
@@ -813,6 +861,26 @@
 .dev-modal-reload:hover,
 .dev-modal-close:hover {
   opacity: 1;
+}
+
+@media (max-height: 30rem) {
+  .dev-modal {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .dev-modal-panel {
+    width: min(46rem, 100%);
+    gap: 2px;
+  }
+
+  .dev-modal-title {
+    font-size: 24px;
+  }
+
+  .dev-readout {
+    line-height: 1.35;
+  }
 }
 
 .lib-input {
