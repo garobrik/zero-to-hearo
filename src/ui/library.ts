@@ -115,8 +115,9 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
   );
 
   // the readout is the only instrument on a phone, so the heading opens its settings
+  // the window spans four one-second gaps so a tap pace that iOS will not zoom can still count
   const TAP_COUNT = 5;
-  const TAP_WINDOW_MS = 1500;
+  const TAP_WINDOW_MS = 6000;
   let taps: number[] = [];
   title.addEventListener('click', () => {
     const now = performance.now();

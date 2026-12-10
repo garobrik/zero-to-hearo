@@ -50,13 +50,10 @@ test('five taps on the library heading open the settings', async ({ page }) => {
   await expect(title).toBeVisible();
 
   await title.click();
-  await page.waitForTimeout(1600);
-  await title.click();
   await title.click();
   await expect(page.locator('.dev-modal')).toBeHidden();
 
-  await page.waitForTimeout(1600);
-  for (let i = 0; i < 5; i++) await title.click();
+  for (let i = 0; i < 3; i++) await title.click();
   const modal = page.locator('.dev-modal');
   await expect(modal).toBeVisible();
   await expect(page.locator('.dev-modal-title')).toHaveText('debug');
@@ -71,6 +68,33 @@ test('five taps on the library heading open the settings', async ({ page }) => {
 
   await page.locator('.dev-modal-close').click();
   await expect(modal).toBeHidden();
+});
+
+test('slow taps a second apart still open the settings', async ({ page }) => {
+  await boot(page);
+  await page.locator('.lib-open').click();
+  const title = page.locator('.lib-title');
+  await expect(title).toBeVisible();
+
+  for (let i = 0; i < 4; i++) {
+    await title.click();
+    await page.waitForTimeout(1000);
+  }
+  await title.click();
+  await expect(page.locator('.dev-modal')).toBeVisible();
+});
+
+test('five taps spread too wide apart do not open the settings', async ({ page }) => {
+  await boot(page);
+  await page.locator('.lib-open').click();
+  const title = page.locator('.lib-title');
+  await expect(title).toBeVisible();
+
+  for (let i = 0; i < 5; i++) {
+    await title.click();
+    if (i < 4) await page.waitForTimeout(1600);
+  }
+  await expect(page.locator('.dev-modal')).toBeHidden();
 });
 
 test('the sheet readout reports build, audio and viewport stats', async ({ page }) => {
