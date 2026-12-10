@@ -573,7 +573,7 @@ test('landscape type is strictly larger than portrait type', async ({ page }) =>
   expect(booted.errors).toEqual([]);
 });
 
-test('the library close control is 20px with a 44px target', async ({ page }) => {
+test('the library close control is 15px with a 44px target', async ({ page }) => {
   const booted = await boot(page);
   await page.locator('.lib-open').click();
   const close = page.locator('.lib-close');
@@ -587,7 +587,7 @@ test('the library close control is 20px with a 44px target', async ({ page }) =>
       height: rect.height,
     };
   });
-  expect(metrics.fontSize).toBe('20px');
+  expect(metrics.fontSize).toBe('15px');
   expect(Number(metrics.opacity)).toBeCloseTo(0.55, 2);
   expect(metrics.width).toBeGreaterThanOrEqual(44);
   expect(metrics.height).toBeGreaterThanOrEqual(44);

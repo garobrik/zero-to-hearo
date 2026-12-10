@@ -61,4 +61,12 @@ peak envelope and its metadata live in IndexedDB. the library offers
 - format support is the browser's, not ours; the test suite exercises generated wav files
   plus a real AAC `mp4a`-in-`.mov` screen recording
 
+## license
+
+the original code and assets are released under the [Unlicense](LICENSE) (public domain).
+third-party components keep their own licences: signalsmith-stretch (MIT), mediabunny
+(MPL-2.0), Fraunces and Literata (OFL 1.1). the full texts are in `LICENSE-*` and
+[`THIRD_PARTY.md`](THIRD_PARTY.md); the build copies them into `dist/` so the deployed site
+serves them at `/LICENSE.txt`, `/THIRD_PARTY.md` and the matching `LICENSE-*` paths.
+
 research and decisions: `docs/` (design, audio, capture, plan, decisions).

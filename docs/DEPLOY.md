@@ -88,6 +88,8 @@ Then in a browser:
 
 - the page loads with no console errors; the waveform, fonts, and icon resolve;
 - `https://zero-to-hearo.garobrik.ca/manifest.webmanifest` and `/icon-512.png` return 200;
+- `/LICENSE.txt`, `/THIRD_PARTY.md`, `/LICENSE-fonts.txt`, `/LICENSE-signalsmith.txt` and
+  `/LICENSE-mediabunny.txt` return 200;
 - importing a file, slowing it to 0.5×, scrubbing, renaming, downloading, and a screen
   recording import all work from the deployed origin;
 - reloading and reopening the library keeps the tracks (IndexedDB per origin).
