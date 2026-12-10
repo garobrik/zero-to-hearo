@@ -691,7 +691,19 @@ window.addEventListener('pagehide', (event) => {
 
 const observe = new ResizeObserver(() => playhead.frame());
 observe.observe(refs.canvas);
-window.addEventListener('orientationchange', () => playhead.frame());
+
+// ios scrolls the page by the status bar height after landscape -> portrait
+function resetScroll(): void {
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
+  window.setTimeout(() => window.scrollTo(0, 0), 250);
+}
+
+window.addEventListener('orientationchange', () => {
+  resetScroll();
+  playhead.frame();
+});
+window.visualViewport?.addEventListener('resize', resetScroll);
 window
   .matchMedia('(prefers-color-scheme: dark)')
   .addEventListener('change', () => playhead.frame());
