@@ -20,6 +20,7 @@ export interface LibraryActions {
   import(files: File[], options?: ImportOptions): void;
   open(): void;
   close(): void;
+  dev(): void;
   persist(): Promise<void>;
   usage(): Promise<LibraryUsage>;
 }
@@ -112,6 +113,19 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     nameInput,
     el('div', { class: 'lib-name-actions' }, nameAdd, nameCancel),
   );
+
+  // the readout is the only instrument on a phone, so the heading opens its settings
+  const TAP_COUNT = 5;
+  const TAP_WINDOW_MS = 1500;
+  let taps: number[] = [];
+  title.addEventListener('click', () => {
+    const now = performance.now();
+    taps = taps.filter((at) => now - at < TAP_WINDOW_MS);
+    taps.push(now);
+    if (taps.length < TAP_COUNT) return;
+    taps = [];
+    actions.dev();
+  });
 
   const foot = el('footer', { class: 'lib-foot' }, footMain, nameRow);
 

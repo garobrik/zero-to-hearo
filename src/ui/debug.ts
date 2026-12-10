@@ -1,3 +1,4 @@
+import { read } from '../lib/debugSettings';
 import { el } from './dom';
 
 export interface DebugStats {
@@ -14,6 +15,7 @@ export interface DebugStats {
 export interface DebugView {
   start(): void;
   stop(): void;
+  setVisible(on: boolean): void;
 }
 
 const REFRESH_MS = 500;
@@ -61,7 +63,19 @@ export function mountDebug(root: HTMLElement, stats: () => DebugStats | null): D
     node.textContent = `${statsLine()}\n${viewLine()}`;
   }
 
-  function stop(): void {
+  function mount(): void {
+    if (node) return;
+    probe = el('div', { class: 'debug-probe', attrs: { 'aria-hidden': 'true' } });
+    node = el('p', { class: 'debug', attrs: { 'aria-hidden': 'true' } });
+    document.body.append(probe);
+    root.append(node);
+    update();
+    timer = window.setInterval(update, REFRESH_MS);
+    window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
+  }
+
+  function unmount(): void {
     window.clearInterval(timer);
     window.removeEventListener('orientationchange', update);
     window.visualViewport?.removeEventListener('resize', update);
@@ -71,18 +85,14 @@ export function mountDebug(root: HTMLElement, stats: () => DebugStats | null): D
     probe = null;
   }
 
+  function setVisible(on: boolean): void {
+    if (on) mount();
+    else unmount();
+  }
+
   return {
-    start() {
-      if (node || !new URLSearchParams(window.location.search).has('debug')) return;
-      probe = el('div', { class: 'debug-probe', attrs: { 'aria-hidden': 'true' } });
-      node = el('p', { class: 'debug', attrs: { 'aria-hidden': 'true' } });
-      document.body.append(probe);
-      root.append(node);
-      update();
-      timer = window.setInterval(update, REFRESH_MS);
-      window.addEventListener('orientationchange', update);
-      window.visualViewport?.addEventListener('resize', update);
-    },
-    stop,
+    start: () => setVisible(read().readout),
+    stop: unmount,
+    setVisible,
   };
 }

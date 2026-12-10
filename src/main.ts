@@ -18,6 +18,7 @@ import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
 import { haptic } from './ui/dom';
 import { mountDebug } from './ui/debug';
+import { mountDevModal } from './ui/devModal';
 import { createKeepAlive } from './ui/keepAlive';
 import { mountLibrary } from './ui/library';
 import type { ImportOptions } from './ui/library';
@@ -204,6 +205,9 @@ scrubber = wireScrubber({
   seekTo: transport.seekTo,
 });
 
+const debugView = mountDebug(root, () => engine?.stats() ?? null);
+const devModal = mountDevModal((next) => debugView.setVisible(next.readout));
+
 const libraryView = mountLibrary({
   load: (id) => {
     const record = store.get().tracks.find((track) => track.id === id);
@@ -215,6 +219,7 @@ const libraryView = mountLibrary({
   import: (files, options) => void importFiles(files, options),
   open: openLibrary,
   close: closeLibrary,
+  dev: () => devModal.open(),
   persist: async () => {
     if (library) await library.persist();
   },
@@ -229,8 +234,8 @@ const libraryView = mountLibrary({
   },
 });
 const trimSheet = mountTrimSheet();
-root.append(libraryView.root, libraryView.overlay, trimSheet.root);
-mountDebug(root, () => engine?.stats() ?? null).start();
+root.append(libraryView.root, libraryView.overlay, trimSheet.root, devModal.root);
+debugView.start();
 
 const keepAlive = createKeepAlive();
 const mediaSession = wireMediaSession({
