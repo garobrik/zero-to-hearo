@@ -28,8 +28,13 @@ npm run check   # typecheck, unit, build, e2e
 
 ## deploy
 
-`npm run build` writes `dist/`. upload that folder to any static host. `base: './'` keeps
-asset paths relative, so a subdirectory works too.
+pushing to `main` runs `.github/workflows/deploy.yml`: lint, format check, unit tests, build
+and publish `dist/` to GitHub Pages. the site is served at
+`https://zero-to-hearo.garobrik.ca`; the repo/DNS/custom-domain runlist is in
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+`npm run build` still writes `dist/` for any other static host. `base: './'` keeps asset paths
+relative, so a subdirectory works too.
 
 ## formats
 
