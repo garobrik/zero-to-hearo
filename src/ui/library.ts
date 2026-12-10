@@ -300,11 +300,16 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
     const name = el('span', { class: 'lib-row-title', text: record.title });
     name.classList.toggle('is-current', record.id === currentId);
     const metaText = `${formatTime(record.durationSec)} · ${formatBytes(record.bytes)}`;
-    const meta = el('span', {
+    const meta = el('button', {
       class: 'lib-row-meta',
       text: metaText,
-      attrs: { 'data-label': metaText },
+      attrs: {
+        type: 'button',
+        'aria-label': `load ${record.title}, ${metaText}`,
+        'data-label': metaText,
+      },
     });
+    meta.addEventListener('click', () => actions.load(record.id));
     const load = el(
       'button',
       { class: 'lib-load', attrs: { type: 'button', 'aria-label': `load ${record.title}` } },
@@ -356,6 +361,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
         load.setAttribute('aria-label', `load ${next}`);
         rename.setAttribute('aria-label', `rename ${next}`);
         renameInput.setAttribute('aria-label', `rename ${next}`);
+        meta.setAttribute('aria-label', `load ${next}, ${metaText}`);
         actions.rename(record.id, next);
       }
       restoring = false;
@@ -403,7 +409,7 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
       const busy = loadingId !== null && node.dataset.id === loadingId;
       const inert = loadingId !== null && !busy;
       const load = node.querySelector<HTMLButtonElement>('.lib-load');
-      const meta = node.querySelector<HTMLElement>('.lib-row-meta');
+      const meta = node.querySelector<HTMLButtonElement>('.lib-row-meta');
       const remove = node.querySelector<HTMLButtonElement>('.lib-del');
       const rename = node.querySelector<HTMLButtonElement>('.lib-rename');
       const download = node.querySelector<HTMLButtonElement>('.lib-download');
@@ -413,10 +419,13 @@ export function mountLibrary(actions: LibraryActions): LibraryView {
         load.disabled = inert || busy;
         load.setAttribute('aria-busy', String(busy));
       }
+      if (meta) {
+        meta.disabled = inert || busy;
+        meta.textContent = busy ? 'reading…' : (meta.dataset.label ?? '');
+      }
       if (remove) remove.disabled = busy;
       if (rename) rename.disabled = busy;
       if (download) download.disabled = busy;
-      if (meta) meta.textContent = busy ? 'reading…' : (meta.dataset.label ?? '');
     }
   }
 

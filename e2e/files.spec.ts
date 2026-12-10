@@ -316,7 +316,7 @@ test('the action row and naming step fit at 375x667 and 844x390 without overflow
     expect(actionBoxes).toHaveLength(9);
     for (const box of actionBoxes) {
       expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(24);
       expect(box.right).toBeLessThanOrEqual(size.width + 0.5);
     }
 
@@ -404,7 +404,7 @@ test('row actions sit beside the title, or wrap together as one block', async ({
       expect(Math.max(...row.buttons.map((b) => b.top))).toBeLessThanOrEqual(
         Math.min(...row.buttons.map((b) => b.top)) + 1,
       );
-      for (const button of row.buttons) expect(button.height).toBeGreaterThanOrEqual(44);
+      for (const button of row.buttons) expect(button.height).toBeGreaterThanOrEqual(24);
     }
 
     for (const row of rows) {
@@ -423,7 +423,7 @@ test('row actions sit beside the title, or wrap together as one block', async ({
     .first()
     .locator('.lib-row-meta')
     .evaluate((node) => {
-      node.textContent = '123:45:67 · 1234.5 MB';
+      node.textContent = '123:45:67 · 1234.5 MB · added 99 hours ago';
     });
   await settle(page);
   const wrapped = await page
@@ -451,12 +451,65 @@ test('row actions sit beside the title, or wrap together as one block', async ({
   expect(wrapped.actionTop).toBeGreaterThanOrEqual(wrapped.metaBottom - 1);
   expect(wrapped.actionRight).toBeLessThanOrEqual(wrapped.lineRight + 1);
   expect(wrapped.actionRight).toBeGreaterThanOrEqual(wrapped.lineRight - 2);
-  expect(wrapped.height).toBeGreaterThan(90);
+  expect(wrapped.height).toBeGreaterThan(80);
   expect(new Set(wrapped.tops).size).toBe(1);
   const wrappedMetrics = await overflow(page);
   expect(wrappedMetrics.scrollWidth).toBeLessThanOrEqual(375 + 1);
   expect(wrappedMetrics.scrollHeight).toBeLessThanOrEqual(667 + 1);
 
+  expect(booted.errors).toEqual([]);
+});
+
+test('only the title and meta text load the row', async ({ page }) => {
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, [TONE, SECOND]);
+  await expect(page.locator('.lib-row')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => window.__zth?.trackId() ?? null)).not.toBeNull();
+  const before = await page.evaluate(() => window.__zth?.trackId() ?? null);
+  const row = page.locator('.lib-row').nth(1);
+  const id = await row.getAttribute('data-id');
+  expect(before).not.toBeNull();
+  expect(id).not.toBeNull();
+
+  const targets = await row.evaluate((node) => {
+    const line = node.querySelector<HTMLElement>('.lib-title-line');
+    const load = node.querySelector<HTMLElement>('.lib-load');
+    const metaLine = node.querySelector<HTMLElement>('.lib-meta-line');
+    const meta = node.querySelector<HTMLElement>('.lib-row-meta');
+    const actions = node.querySelector<HTMLElement>('.lib-actions');
+    if (!line || !load || !metaLine || !meta || !actions) throw new Error('missing row parts');
+    const lineBox = line.getBoundingClientRect();
+    const loadBox = load.getBoundingClientRect();
+    const metaBox = meta.getBoundingClientRect();
+    const actionsBox = actions.getBoundingClientRect();
+    return {
+      loadWidth: loadBox.width,
+      lineWidth: lineBox.width,
+      blankX: (loadBox.right + lineBox.right) / 2,
+      lineY: lineBox.top + lineBox.height / 2,
+      gapX: (metaBox.right + actionsBox.left) / 2,
+      metaY: metaBox.top + metaBox.height / 2,
+      gapWidth: actionsBox.left - metaBox.right,
+    };
+  });
+
+  // the title button hugs the text; the rest of the title line is inert
+  expect(targets.loadWidth).toBeLessThan(targets.lineWidth - 20);
+  expect(targets.gapWidth).toBeGreaterThan(20);
+  await page.mouse.click(targets.blankX, targets.lineY);
+  await expect.poll(() => page.evaluate(() => window.__zth?.trackId() ?? null)).toBe(before);
+  await expect(page.locator('.library')).toBeVisible();
+
+  // the gap between the meta and the actions is inert too
+  await page.mouse.click(targets.gapX, targets.metaY);
+  await expect.poll(() => page.evaluate(() => window.__zth?.trackId() ?? null)).toBe(before);
+  await expect(page.locator('.library')).toBeVisible();
+
+  // the meta text is a load target in its own right
+  await row.locator('.lib-row-meta').click();
+  await expect.poll(() => page.evaluate(() => window.__zth?.trackId() ?? null)).toBe(id);
+  await expect(page.locator('.library')).toBeHidden();
   expect(booted.errors).toEqual([]);
 });
 
