@@ -9,6 +9,7 @@ export interface DebugStats {
   blockMs: number;
   interval: number;
   drift: number;
+  worstQuantumMs: number;
   mono: boolean;
   preset: 'aligned' | 'cheaper';
 }
@@ -55,6 +56,7 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
       `blk ${s?.blockMs ?? 0}`,
       `int ${s?.interval ?? 0}`,
       `drift ${seconds(s?.drift ?? 0)}`,
+      `worst ${(s?.worstQuantumMs ?? 0).toFixed(2)}ms`,
     ].join(' · ');
   }
 

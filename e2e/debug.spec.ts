@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 const STATS =
   /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (mono|stereo)$/;
 const TIMING =
-  /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3}$/;
+  /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · worst \d+\.\d{2}ms$/;
 const VIEW =
   /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · standalone (yes|no)$/;
 
@@ -142,6 +142,13 @@ test('the sheet readout reports build, audio and viewport stats', async ({ page 
   expect(lines[1]).toMatch(TIMING);
   expect(lines[1]).toContain('blk 120 · int 1536');
   expect(lines[2]).toMatch(VIEW);
+
+  // idle: no quantum has been timed yet, and none can outlast the render quantum
+  const worst = Number(/· worst (\d+\.\d{2})ms$/.exec(lines[1]!)?.[1] ?? NaN);
+  const rate = await page.evaluate(() => window.__zth?.stats()?.sampleRate ?? 0);
+  expect(Number.isFinite(worst)).toBe(true);
+  expect(worst).toBeGreaterThanOrEqual(0);
+  expect(worst).toBeLessThan((128 / rate) * 1000);
 });
 
 test('the dvh probe measures the viewport', async ({ page }) => {

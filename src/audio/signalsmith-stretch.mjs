@@ -31,6 +31,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			this.fedSegment = null; // segment the input cursor belongs to
 			this.fedCursor = 0; // absolute source sample for the next input frame
 			this.fedFraction = 0; // fractional input samples carried between quanta
+			this.worstQuantumMs = 0; // slowest process() call since the last report
 			
 			this.audioBuffers = []; // list of (multi-channel) audio buffers
 			this.audioBuffersStart = 0; // time-stamp for the first audio buffer
@@ -126,7 +127,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 					let rate = (currentMapSegment.active ? currentMapSegment.rate : 0);
 					let inputTime = currentMapSegment.input + (outputTime - currentMapSegment.output)*rate;
 					this.timeIntervalCounter = this.timeIntervalSamples;
-					this.port.postMessage(['time', inputTime]);
+					this.reportTime(inputTime);
 					
 					return obj;
 				},
@@ -236,6 +237,13 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 		}
 
+		// Posts a time update, plus the worst quantum since the last one
+		reportTime(inputTime) {
+			this.timeIntervalCounter = this.timeIntervalSamples;
+			this.port.postMessage(['time', inputTime, this.worstQuantumMs]);
+			this.worstQuantumMs = 0;
+		}
+
 		// Copies source samples [from, to) into `buffers`, zero-padding gaps and past the end
 		copyInput(buffers, from, to) {
 			let position = from;
@@ -269,6 +277,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 			if (!outputList[0]?.length) return false;
 
+			let startedAt = typeof performance === 'undefined' ? 0 : performance.now();
 			let outputTime = currentTime + this.outputLatencySeconds;
 			while (this.timeMap.length > 1 && this.timeMap[1].output <= outputTime) {
 				this.timeMap.shift();
@@ -349,7 +358,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				this.timeIntervalCounter -= outputBlockSize;
 				if (this.timeIntervalCounter <= 0) {
 					this.timeIntervalCounter = this.timeIntervalSamples;
-					this.port.postMessage(['time', inputTime]);
+					this.reportTime(inputTime);
 				}
 			}
 			
@@ -359,7 +368,12 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				let buffer = new Float32Array(memory, this.buffersOut[c], outputBlockSize);
 				channelBuffer.set(buffer);
 			});
-			
+
+			if (typeof performance !== 'undefined') {
+				let elapsedMs = performance.now() - startedAt;
+				if (elapsedMs > this.worstQuantumMs) this.worstQuantumMs = elapsedMs;
+			}
+
 			return true;
 		}
 	}
@@ -427,7 +441,7 @@ SignalsmithStretch = ((Module, audioNodeKey) => {
 			let id = data[0], value = data[1];
 			if (id == 'time') {
 				audioNode.inputTime = value;
-				if (timeUpdateCallback) timeUpdateCallback(value);
+				if (timeUpdateCallback) timeUpdateCallback(value, data[2]);
 			}
 			if (id in requestMap) {
 				requestMap[id](value);
