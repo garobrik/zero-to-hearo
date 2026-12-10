@@ -28,7 +28,7 @@ export interface AudioStats {
   blockMs: number;
   interval: number;
   drift: number;
-  worstQuantumMs: number;
+  lateQuanta: number;
   mono: boolean;
   preset: StretchPreset;
 }
@@ -108,7 +108,7 @@ class StretchEngine implements AudioEngine {
   private timer: ReturnType<typeof setInterval> | null = null;
   private fresh = true;
   private drift = 0;
-  private worstQuantum = 0;
+  private lateQuanta = 0;
 
   constructor(
     private readonly ctx: AudioContext,
@@ -120,13 +120,11 @@ class StretchEngine implements AudioEngine {
   ) {
     this.frame = new Float32Array(analyser.fftSize);
     gain.gain.value = 0;
-    void node.setUpdateInterval(0.25, (reported, worstQuantumMs) =>
-      this.report(reported, worstQuantumMs),
-    );
+    void node.setUpdateInterval(0.25, (reported, lateQuanta) => this.report(reported, lateQuanta));
   }
 
-  private report(reported: number, worstQuantumMs: number): void {
-    if (Number.isFinite(worstQuantumMs)) this.worstQuantum = worstQuantumMs;
+  private report(reported: number, lateQuanta: number): void {
+    if (Number.isFinite(lateQuanta)) this.lateQuanta = lateQuanta;
     this.guard(reported);
   }
 
@@ -178,7 +176,7 @@ class StretchEngine implements AudioEngine {
     const now = this.ctx.currentTime;
     if (this.clock.playing) return;
     this.drift = 0;
-    this.worstQuantum = 0;
+    this.lateQuanta = 0;
     const atEnd = this.clock.duration > 0 && clockNow(this.clock, now) >= this.clock.duration;
     const lead = this.fresh || atEnd ? 0 : LEAD;
     this.clock = clockStart(this.clock, now);
@@ -252,7 +250,7 @@ class StretchEngine implements AudioEngine {
       blockMs: this.settings.blockMs,
       interval: this.settings.interval,
       drift: this.drift,
-      worstQuantumMs: this.worstQuantum,
+      lateQuanta: this.lateQuanta,
       mono: this.settings.mono,
       preset: this.settings.preset,
     };

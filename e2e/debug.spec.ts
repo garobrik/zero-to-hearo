@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 const STATS =
   /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (mono|stereo)$/;
 const TIMING =
-  /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · worst \d+\.\d{2}ms$/;
+  /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · late \d+$/;
 const VIEW =
   /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · standalone (yes|no)$/;
 
@@ -143,12 +143,10 @@ test('the sheet readout reports build, audio and viewport stats', async ({ page 
   expect(lines[1]).toContain('blk 120 · int 1536');
   expect(lines[2]).toMatch(VIEW);
 
-  // idle: no quantum has been timed yet, and none can outlast the render quantum
-  const worst = Number(/· worst (\d+\.\d{2})ms$/.exec(lines[1]!)?.[1] ?? NaN);
-  const rate = await page.evaluate(() => window.__zth?.stats()?.sampleRate ?? 0);
-  expect(Number.isFinite(worst)).toBe(true);
-  expect(worst).toBeGreaterThanOrEqual(0);
-  expect(worst).toBeLessThan((128 / rate) * 1000);
+  // idle: nothing has been counted yet, and the counter is always a finite number
+  const late = Number(/· late (\d+)$/.exec(lines[1]!)?.[1] ?? NaN);
+  expect(Number.isFinite(late)).toBe(true);
+  expect(late).toBeGreaterThanOrEqual(0);
 });
 
 test('the dvh probe measures the viewport', async ({ page }) => {
@@ -347,6 +345,12 @@ test('the native rate keeps the 32 ms hop', async ({ page }) => {
   expect([44100, 48000]).toContain(stats?.sampleRate);
   expect(stats?.interval).toBe(1536);
   expect(lines[1]).toContain('blk 120 · int 1536');
+
+  await playToSignal(page);
+  const late = await page.evaluate(() => window.__zth?.stats()?.lateQuanta ?? NaN);
+  expect(Number.isFinite(late)).toBe(true);
+  expect(late).toBeGreaterThanOrEqual(0);
+  expect(Number.isInteger(late)).toBe(true);
 });
 
 test('cheap ignores the bigger hop switch', async ({ page }) => {

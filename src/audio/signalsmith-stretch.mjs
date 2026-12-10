@@ -31,7 +31,9 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			this.fedSegment = null; // segment the input cursor belongs to
 			this.fedCursor = 0; // absolute source sample for the next input frame
 			this.fedFraction = 0; // fractional input samples carried between quanta
-			this.worstQuantumMs = 0; // slowest process() call since the last report
+			this.lateQuanta = 0; // process() calls that started more than a quantum late
+			this.lastQuantumAt = 0; // Date.now() of the previous process() call
+			this.lateQuantumMs = (128/sampleRate)*1000*1.8; // 128 samples plus scheduler jitter
 			
 			this.audioBuffers = []; // list of (multi-channel) audio buffers
 			this.audioBuffersStart = 0; // time-stamp for the first audio buffer
@@ -103,6 +105,10 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 						output: outputTime,
 					});
 					Object.assign(obj, objIn);
+					if (obj.active) {
+						this.lateQuanta = 0;
+						this.lastQuantumAt = 0;
+					}
 					if (obj.input === null) {
 						let rate = (latestSegment.active ? latestSegment.rate : 0);
 						obj.input = latestSegment.input + (obj.output - latestSegment.output)*rate;
@@ -237,11 +243,11 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 		}
 
-		// Posts a time update, plus the worst quantum since the last one
+		// Posts a time update, plus the number of late quanta since the last one
 		reportTime(inputTime) {
 			this.timeIntervalCounter = this.timeIntervalSamples;
-			this.port.postMessage(['time', inputTime, this.worstQuantumMs]);
-			this.worstQuantumMs = 0;
+			this.port.postMessage(['time', inputTime, this.lateQuanta]);
+			this.lateQuanta = 0;
 		}
 
 		// Copies source samples [from, to) into `buffers`, zero-padding gaps and past the end
@@ -267,6 +273,11 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 		}
 
 		process(inputList, outputList, parameters) {
+			let quantumStartedAt = Date.now();
+			if (this.lastQuantumAt !== 0 && quantumStartedAt - this.lastQuantumAt > this.lateQuantumMs) {
+				this.lateQuanta++;
+			}
+			this.lastQuantumAt = quantumStartedAt;
 			if (!this.wasmReady) {
 				outputList.forEach(output => {
 					output.forEach(channel => {
@@ -277,7 +288,6 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 			if (!outputList[0]?.length) return false;
 
-			let startedAt = typeof performance === 'undefined' ? 0 : performance.now();
 			let outputTime = currentTime + this.outputLatencySeconds;
 			while (this.timeMap.length > 1 && this.timeMap[1].output <= outputTime) {
 				this.timeMap.shift();
@@ -368,11 +378,6 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				let buffer = new Float32Array(memory, this.buffersOut[c], outputBlockSize);
 				channelBuffer.set(buffer);
 			});
-
-			if (typeof performance !== 'undefined') {
-				let elapsedMs = performance.now() - startedAt;
-				if (elapsedMs > this.worstQuantumMs) this.worstQuantumMs = elapsedMs;
-			}
 
 			return true;
 		}

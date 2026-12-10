@@ -22,7 +22,7 @@ export interface StretchNode extends AudioWorkletNode {
   dropBuffers(): Promise<{ start: number; end: number }>;
   setUpdateInterval(
     seconds: number,
-    cb: (inputTime: number, worstQuantumMs: number) => void,
+    cb: (inputTime: number, lateQuanta: number) => void,
   ): Promise<unknown>;
   latency(): Promise<number>;
 }
