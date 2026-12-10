@@ -318,7 +318,9 @@ async function downloadRecord(id: string): Promise<void> {
   const record = store.get().tracks.find((track) => track.id === id);
   if (!library || !record) return;
   try {
-    const blob = await library.blob(id);
+    const stored = await library.blob(id);
+    // safari cannot serve an object url for a blob that came back from indexeddb
+    const blob = new Blob([await stored.arrayBuffer()], { type: stored.type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -329,7 +331,7 @@ async function downloadRecord(id: string): Promise<void> {
     link.click();
     link.remove();
     // revoke after the click has handed the blob to the downloader
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch {
     showError('could not download that piece');
   }

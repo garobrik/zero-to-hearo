@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 
 const TONE = 'e2e/.tmp/tone-12s.wav';
+const VIDEO = 'e2e/fixtures/screen-recording.mov';
 const SECOND = 'e2e/.tmp/second-tone.wav';
 const THIRD = 'e2e/.tmp/third-tone.wav';
 
@@ -247,6 +248,62 @@ test('download saves the stored blob under the title and keeps the original exte
   const renamedPath = await renamed.path();
   expect(renamedPath).not.toBeNull();
   expect((await stat(renamedPath!)).size).toBeGreaterThan(0);
+  expect(booted.errors).toEqual([]);
+});
+
+test('a screen recording downloads when webkit refuses indexeddb blobs', async ({ page }) => {
+  await page.addInitScript(() => {
+    const fromIdb = new WeakSet<Blob>();
+    const proto = IDBObjectStore.prototype as unknown as {
+      get(key: IDBValidKey): IDBRequest;
+    };
+    const get = proto.get;
+    proto.get = function (this: IDBObjectStore, key: IDBValidKey): IDBRequest {
+      const request = get.call(this, key);
+      request.addEventListener('success', () => {
+        const result = request.result as { blob?: Blob } | undefined;
+        if (result?.blob instanceof Blob) fromIdb.add(result.blob);
+      });
+      return request;
+    };
+
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object: Blob | MediaSource): string => {
+      const flagged = object instanceof Blob && fromIdb.has(object);
+      const probe = window as unknown as { zthIdbBlobFlags?: boolean[] };
+      (probe.zthIdbBlobFlags ??= []).push(flagged);
+      if (flagged) {
+        throw new TypeError('The operation could not be completed. (WebKitBlobResource error 1.)');
+      }
+      return create(object);
+    };
+  });
+
+  const booted = await boot(page);
+  await openLibrary(page);
+  await pick(page, VIDEO);
+  await expect(page.locator('.lib-name')).toBeVisible();
+  await page.locator('.lib-name-add').click();
+  await expect(page.locator('.trim-sheet')).toHaveAttribute('data-phase', 'waveform', {
+    timeout: 30_000,
+  });
+  await page.locator('.trim-whole').click();
+  await expect(page.locator('.trim-sheet')).toBeHidden({ timeout: 30_000 });
+
+  const pending = page.waitForEvent('download', { timeout: 15_000 });
+  await page.locator('.lib-download').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/\.m4a$/);
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  const bytes = await readFile(path!);
+  expect(bytes.length).toBeGreaterThan(10_000);
+  expect(bytes.subarray(4, 8).toString('ascii')).toBe('ftyp');
+
+  const flags = await page.evaluate(
+    () => (window as unknown as { zthIdbBlobFlags?: boolean[] }).zthIdbBlobFlags ?? [],
+  );
+  expect(flags.at(-1)).toBe(false);
   expect(booted.errors).toEqual([]);
 });
 
