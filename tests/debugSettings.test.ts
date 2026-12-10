@@ -8,6 +8,7 @@ const DEFAULTS: DebugSettings = {
   keepAlive: true,
   bigHop: false,
   smallBlock: false,
+  directFeed: true,
   rate: 'native',
 };
 
@@ -66,8 +67,17 @@ describe('debugSettings', () => {
   });
 
   it('accepts the new switches and each known sample rate', () => {
-    vi.stubGlobal('localStorage', store({ bigHop: true, smallBlock: true, rate: '32000' }));
-    expect(read()).toEqual({ ...DEFAULTS, bigHop: true, smallBlock: true, rate: '32000' });
+    vi.stubGlobal(
+      'localStorage',
+      store({ bigHop: true, smallBlock: true, directFeed: false, rate: '32000' }),
+    );
+    expect(read()).toEqual({
+      ...DEFAULTS,
+      bigHop: true,
+      smallBlock: true,
+      directFeed: false,
+      rate: '32000',
+    });
 
     vi.stubGlobal('localStorage', store({ rate: '24000' }));
     expect(read()).toEqual({ ...DEFAULTS, rate: '24000' });
@@ -79,7 +89,7 @@ describe('debugSettings', () => {
   it('falls back per field on unknown rates and non-boolean switches', () => {
     vi.stubGlobal(
       'localStorage',
-      store({ bigHop: 'true', smallBlock: 1, rate: '48000', mono: true }),
+      store({ bigHop: 'true', smallBlock: 1, directFeed: 'false', rate: '48000', mono: true }),
     );
     expect(read()).toEqual({ ...DEFAULTS, mono: true });
 
@@ -110,6 +120,7 @@ describe('debugSettings', () => {
       keepAlive: false,
       bigHop: true,
       smallBlock: false,
+      directFeed: false,
       rate: '24000',
     };
     write(next);

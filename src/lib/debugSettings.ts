@@ -6,6 +6,7 @@ export interface DebugSettings {
   keepAlive: boolean;
   bigHop: boolean;
   smallBlock: boolean;
+  directFeed: boolean;
   rate: DebugRate;
 }
 
@@ -17,10 +18,11 @@ export const DEBUG_DEFAULTS: DebugSettings = {
   keepAlive: true,
   bigHop: false,
   smallBlock: false,
+  directFeed: true,
   rate: 'native',
 };
 
-const KEYS = ['mono', 'cheap', 'keepAlive', 'bigHop', 'smallBlock'] as const;
+const KEYS = ['mono', 'cheap', 'keepAlive', 'bigHop', 'smallBlock', 'directFeed'] as const;
 const RATES = new Set(['native', '32000', '24000']);
 
 function defaults(): DebugSettings {

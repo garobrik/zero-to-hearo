@@ -27,6 +27,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			this.channels = 0;
 			this.buffersIn = [];
 			this.buffersOut = [];
+			this.directFeed = options?.processorOptions?.directFeed !== false;
 
 			this.fedSegment = null; // segment the input cursor belongs to
 			this.fedCursor = 0; // absolute source sample for the next input frame
@@ -340,30 +341,71 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				inputTime += this.inputLatencySeconds;
 				let inputSamplesEnd = Math.round(inputTime*sampleRate);
 
-				if (this.fedSegment !== currentMapSegment) {
-					// new segment: prime one block of history, then feed frame by frame
-					this.fedSegment = currentMapSegment;
-					this.fedFraction = 0;
-					this.fedCursor = inputSamplesEnd;
-					let history = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], this.bufferLength));
-					history.forEach(buffer => buffer.fill(0));
-					this.copyInput(history, inputSamplesEnd - this.bufferLength, inputSamplesEnd);
-					wasmModule._seek(this.bufferLength, currentMapSegment.rate);
-				}
+				if (this.directFeed) {
+					if (this.fedSegment !== currentMapSegment) {
+						// new segment: prime one block of history, then feed frame by frame
+						this.fedSegment = currentMapSegment;
+						this.fedFraction = 0;
+						this.fedCursor = inputSamplesEnd;
+						let history = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], this.bufferLength));
+						history.forEach(buffer => buffer.fill(0));
+						this.copyInput(history, inputSamplesEnd - this.bufferLength, inputSamplesEnd);
+						wasmModule._seek(this.bufferLength, currentMapSegment.rate);
+					}
 
-				// the library reads the rate off the input/output counts, so keep the average exact
-				this.fedFraction += currentMapSegment.rate*outputBlockSize;
-				let inputSamples = Math.floor(this.fedFraction);
-				if (inputSamples > this.bufferLength) inputSamples = this.bufferLength;
-				if (inputSamples < 0) inputSamples = 0;
-				this.fedFraction -= inputSamples;
-				if (inputSamples > 0) {
-					let buffers = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], inputSamples));
-					buffers.forEach(buffer => buffer.fill(0));
-					this.copyInput(buffers, this.fedCursor, this.fedCursor + inputSamples);
-					this.fedCursor += inputSamples;
+					// the library reads the rate off the input/output counts, so keep the average exact
+					this.fedFraction += currentMapSegment.rate*outputBlockSize;
+					let inputSamples = Math.floor(this.fedFraction);
+					if (inputSamples > this.bufferLength) inputSamples = this.bufferLength;
+					if (inputSamples < 0) inputSamples = 0;
+					this.fedFraction -= inputSamples;
+					if (inputSamples > 0) {
+						let buffers = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], inputSamples));
+						buffers.forEach(buffer => buffer.fill(0));
+						this.copyInput(buffers, this.fedCursor, this.fedCursor + inputSamples);
+						this.fedCursor += inputSamples;
+					}
+					wasmModule._process(inputSamples, outputBlockSize);
+				} else {
+					// Fill the buffer with previous input
+					let buffers = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], this.bufferLength));
+
+					let blockSamples = 0; // current write position in the temporary input buffer
+					let audioBufferIndex = 0;
+					let audioSamples = this.audioBuffersStart; // start of current audio buffer
+					// zero-pad until the start of the audio data
+					let inputSamples = inputSamplesEnd - this.bufferLength;
+					if (inputSamples < audioSamples) {
+						blockSamples = audioSamples - inputSamples;
+						buffers.forEach(b => b.fill(0, 0, blockSamples));
+						inputSamples = audioSamples;
+					}
+					while (audioBufferIndex < this.audioBuffers.length && audioSamples < inputSamplesEnd) {
+						let audioBuffer = this.audioBuffers[audioBufferIndex];
+						let startIndex = inputSamples - audioSamples; // start index within the audio buffer
+						let bufferEnd = audioSamples + audioBuffer[0].length;
+						// how many samples to copy: min(how many left in the buffer, how many more we need)
+						let count = Math.min(audioBuffer[0].length - startIndex, inputSamplesEnd - inputSamples);
+						if (count > 0) {
+							buffers.forEach((buffer, c) => {
+								let channelBuffer = audioBuffer[c%audioBuffer.length];
+								buffer.subarray(blockSamples).set(channelBuffer.subarray(startIndex, startIndex + count));
+							});
+							audioSamples += count;
+							blockSamples += count;
+						} else { // we're already past this buffer - skip it
+							audioSamples += audioBuffer[0].length;
+						}
+						++audioBufferIndex;
+					}
+					if (blockSamples < this.bufferLength) {
+						buffers.forEach(buffer => buffer.subarray(blockSamples).fill(0));
+					}
+
+					// constantly seeking, so we don't have to worry about the input buffers needing to be a rate-dependent size
+					wasmModule._seek(this.bufferLength, currentMapSegment.rate);
+					wasmModule._process(0, outputBlockSize);
 				}
-				wasmModule._process(inputSamples, outputBlockSize);
 
 				this.timeIntervalCounter -= outputBlockSize;
 				if (this.timeIntervalCounter <= 0) {

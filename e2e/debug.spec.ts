@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 const STATS =
-  /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (mono|stereo)$/;
+  /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (direct|seek) · (mono|stereo)$/;
 const TIMING =
   /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · late \d+$/;
 const VIEW =
@@ -34,6 +34,23 @@ async function reloadFixture(page: Page): Promise<void> {
     timeout: 30_000,
   });
   await page.evaluate(() => document.fonts.ready);
+}
+
+async function settleViewport(page: Page, size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const app = document.querySelector<HTMLElement>('#app');
+        if (!app) return '';
+        const style = getComputedStyle(app);
+        return [
+          style.getPropertyValue('--app-height').trim(),
+          style.getPropertyValue('--app-width').trim(),
+        ].join(' ');
+      }),
+    )
+    .toBe(`${size.height}px ${size.width}px`);
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -90,13 +107,14 @@ test('five taps on the library heading open the settings', async ({ page }) => {
   const modal = page.locator('.dev-modal');
   await expect(modal).toBeVisible();
   await expect(page.locator('.dev-modal-title')).toHaveText('debug');
-  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(5);
+  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(6);
   await expect(page.locator('.dev-option-label')).toHaveText([
     'mono',
     'cheaper preset',
     'silent loop',
     'bigger hop',
     'smaller block',
+    'direct feed',
   ]);
   await expect(page.locator('.dev-modal-note')).toHaveText('engine switches apply on reload');
   await expect(page.locator('.dev-modal-reload')).toHaveText('reload');
@@ -165,7 +183,7 @@ test('#app covers the viewport after a resize', async ({ page }) => {
     { width: 844, height: 390 },
     { width: 375, height: 667 },
   ]) {
-    await page.setViewportSize(size);
+    await settleViewport(page, size);
     const metrics = await page.evaluate(() => {
       const app = document.querySelector<HTMLElement>('#app');
       if (!app) throw new Error('missing app');
@@ -187,7 +205,7 @@ test('#app is sized from the visual viewport', async ({ page }) => {
     { width: 844, height: 390 },
     { width: 375, height: 667 },
   ]) {
-    await page.setViewportSize(size);
+    await settleViewport(page, size);
     const metrics = await page.evaluate(() => {
       const app = document.querySelector<HTMLElement>('#app');
       if (!app) throw new Error('missing app');
@@ -218,7 +236,7 @@ test('the sheet and its panel fit without scrolling', async ({ page }) => {
     { width: 375, height: 667 },
     { width: 390, height: 844 },
   ]) {
-    await page.setViewportSize(size);
+    await settleViewport(page, size);
     const metrics = await page.evaluate(() => ({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -269,6 +287,7 @@ test('the switches persist and the readout reports them after a reload', async (
     keepAlive: false,
     bigHop: false,
     smallBlock: false,
+    directFeed: true,
     rate: 'native',
   });
 
@@ -285,6 +304,22 @@ test('the switches persist and the readout reports them after a reload', async (
   expect(lines[0]).toMatch(STATS);
   expect(lines[0]).toContain('cheaper');
   expect(lines[0]).toContain('mono');
+});
+
+test('direct feed can be turned off and still plays', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  await page.locator('.dev-modal input[data-key="directFeed"]').uncheck();
+
+  await reloadFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  expect(lines[0]).toMatch(STATS);
+  expect(lines[0]).toContain('seek');
+  await playToSignal(page);
+
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect(stats?.directFeed).toBe(false);
 });
 
 test('bigger hop reports a 64 ms hop and still plays', async ({ page }) => {

@@ -28,6 +28,21 @@ async function read(page: Page): Promise<Probe> {
   }));
 }
 
+async function measureHalfRate(page: Page): Promise<number> {
+  await page.evaluate(() => window.__zthEngine?.setRate(0.5));
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 5_000,
+  });
+  const before = (await read(page)).position;
+  await page.waitForTimeout(500);
+  const after = (await read(page)).position;
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(false);
+  return after - before;
+}
+
 test('the stretch engine plays, stretches and reports a real signal', async ({ page }) => {
   const pageErrors: string[] = [];
   const failed: string[] = [];
@@ -71,17 +86,9 @@ test('the stretch engine plays, stretches and reports a real signal', async ({ p
   const peakPaused = (await read(page)).peak;
   expect(peakPaused).toBe(0);
 
-  await page.evaluate(() => window.__zthEngine?.setRate(0.5));
-  await page.locator('.play').click();
-  await expect.poll(async () => (await read(page)).playing).toBe(true);
-  const beforeHalf = (await read(page)).position;
-  await page.waitForTimeout(500);
-  const afterHalf = (await read(page)).position;
-  const deltaHalf = afterHalf - beforeHalf;
+  const deltaHalf = await measureHalfRate(page);
   expect(Math.abs(deltaHalf - 0.25)).toBeLessThanOrEqual(0.1);
 
-  await page.locator('.play').click();
-  await expect.poll(async () => (await read(page)).playing).toBe(false);
   await page.evaluate(() => window.__zthEngine?.seek(6));
   const sought = (await read(page)).position;
   expect(Math.abs(sought - 6)).toBeLessThanOrEqual(0.02);
@@ -99,6 +106,31 @@ test('the stretch engine plays, stretches and reports a real signal', async ({ p
     `[audio] rate1=${deltaOne.toFixed(3)}s rate0.5=${deltaHalf.toFixed(3)}s ` +
       `seek=${sought.toFixed(3)}s peak=${peakPlaying.toFixed(3)} paused=${peakPaused}`,
   );
+});
+
+test('0.5x advances at the same rate in both feed modes', async ({ page }) => {
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  const direct = await measureHalfRate(page);
+
+  await page.evaluate(() => {
+    localStorage.setItem('zth.debug', JSON.stringify({ directFeed: false }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect(stats?.directFeed).toBe(false);
+  const seek = await measureHalfRate(page);
+
+  for (const advance of [direct, seek]) {
+    expect(Math.abs(advance - 0.25)).toBeLessThanOrEqual(0.1);
+  }
+  expect(Math.abs(direct - seek)).toBeLessThanOrEqual(0.05);
+  console.log(`[audio] 0.5x direct=${direct.toFixed(3)}s seek=${seek.toFixed(3)}s`);
 });
 
 test('the 0.33x rate advances at a third and a seek while playing lands', async ({ page }) => {

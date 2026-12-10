@@ -89,6 +89,7 @@ export function createFallbackEngine(): AudioEngine {
         lateQuanta: 0,
         mono: false,
         preset: 'aligned',
+        directFeed: false,
       };
     },
     onEnd(cb) {

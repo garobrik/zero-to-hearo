@@ -31,6 +31,7 @@ export interface AudioStats {
   lateQuanta: number;
   mono: boolean;
   preset: StretchPreset;
+  directFeed: boolean;
 }
 
 export interface AudioEngine {
@@ -61,6 +62,7 @@ interface StretchSettings {
   preset: StretchPreset;
   blockMs: number;
   interval: number;
+  directFeed: boolean;
 }
 
 function stretchSettings(settings: DebugSettings, sampleRate: number): StretchSettings {
@@ -70,6 +72,7 @@ function stretchSettings(settings: DebugSettings, sampleRate: number): StretchSe
       preset: 'cheaper',
       blockMs: CHEAP_BLOCK_MS,
       interval: Math.round((CHEAP_INTERVAL_MS / 1000) * sampleRate),
+      directFeed: settings.directFeed,
     };
   }
   return {
@@ -80,6 +83,7 @@ function stretchSettings(settings: DebugSettings, sampleRate: number): StretchSe
       settings.bigHop && !settings.smallBlock
         ? intervalSamplesFor(sampleRate, BIG_HOP_SECONDS)
         : intervalSamplesFor(sampleRate),
+    directFeed: settings.directFeed,
   };
 }
 
@@ -253,6 +257,7 @@ class StretchEngine implements AudioEngine {
       lateQuanta: this.lateQuanta,
       mono: this.settings.mono,
       preset: this.settings.preset,
+      directFeed: this.settings.directFeed,
     };
   }
 
@@ -321,6 +326,7 @@ async function createStretchEngine(): Promise<AudioEngine> {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [setup.mono ? 1 : 2],
+      processorOptions: { directFeed: setup.directFeed },
     });
     if (settings.cheap) {
       await node.configure({ preset: 'cheaper' });

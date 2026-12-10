@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 interface NullResult {
   sr: number;
   config: 'default' | 'aligned';
+  mode: 'direct' | 'seek';
   snr: number;
   windowed: number;
   peak: number;
@@ -117,7 +118,7 @@ function metrics(out, src, sr) {
   };
 }
 
-async function run(sr, aligned) {
+async function run(sr, aligned, directFeed) {
   const src = makeSignal(sr, 4);
   const n = src[0].length;
   const ctx = new OfflineAudioContext(2, n, sr);
@@ -125,6 +126,7 @@ async function run(sr, aligned) {
     numberOfInputs: 1,
     numberOfOutputs: 1,
     outputChannelCount: [2],
+    processorOptions: { directFeed },
   });
   if (aligned) {
     await node.configure({
@@ -137,7 +139,12 @@ async function run(sr, aligned) {
   await node.addBuffers(src);
   await node.schedule({ active: true, input: 0, rate: 1, output: 0 });
   const out = await ctx.startRendering();
-  return { sr, config: aligned ? 'aligned' : 'default', ...metrics(out, src, sr) };
+  return {
+    sr,
+    config: aligned ? 'aligned' : 'default',
+    mode: directFeed ? 'direct' : 'seek',
+    ...metrics(out, src, sr),
+  };
 }
 
 async function runHalf(sr) {
@@ -169,8 +176,10 @@ async function runHalf(sr) {
 window.runAll = async () => {
   const out = [];
   for (const sr of [48000, 44100]) {
-    out.push(await run(sr, false));
-    out.push(await run(sr, true));
+    for (const directFeed of [true, false]) {
+      out.push(await run(sr, false, directFeed));
+      out.push(await run(sr, true, directFeed));
+    }
     out.push(await runHalf(sr));
   }
   return out;
@@ -220,22 +229,29 @@ test('the stretcher is transparent at 1x and preserves 0.5x level', async ({ pag
   const halves = results.filter((row): row is HalfResult => 'rms' in row);
   console.log(
     `[null] ${nulls
-      .map((row) => `${row.config}@${row.sr} ${row.windowed.toFixed(1)} dB`)
+      .map((row) => `${row.mode}/${row.config}@${row.sr} ${row.windowed.toFixed(1)} dB`)
       .join(' · ')}`,
   );
-  expect(nulls).toHaveLength(4);
+  expect(nulls).toHaveLength(8);
   expect(halves).toHaveLength(2);
 
   for (const sr of [48000, 44100]) {
-    const unaligned = nulls.find((row) => row.sr === sr && row.config === 'default');
-    const aligned = nulls.find((row) => row.sr === sr && row.config === 'aligned');
-    expect(unaligned).toBeDefined();
-    expect(aligned).toBeDefined();
-    // the wrapper feeds the stretcher directly, so the interval no longer has to divide the quantum
-    expect(unaligned!.windowed).toBeGreaterThan(100);
-    expect(aligned!.windowed).toBeGreaterThan(100);
-    expect(aligned!.peak).toBeLessThanOrEqual(aligned!.srcPeak * 1.01 + 1e-6);
-    expect(Math.abs(aligned!.lag)).toBeLessThanOrEqual(2);
+    for (const mode of ['direct', 'seek'] as const) {
+      const unaligned = nulls.find(
+        (row) => row.sr === sr && row.config === 'default' && row.mode === mode,
+      );
+      const aligned = nulls.find(
+        (row) => row.sr === sr && row.config === 'aligned' && row.mode === mode,
+      );
+      expect(unaligned).toBeDefined();
+      expect(aligned).toBeDefined();
+      // aligned is transparent in both paths; the old seek path needs the quantum-aligned interval
+      if (mode === 'direct') expect(unaligned!.windowed).toBeGreaterThan(100);
+      else expect(unaligned!.windowed).toBeLessThan(10);
+      expect(aligned!.windowed).toBeGreaterThan(100);
+      expect(aligned!.peak).toBeLessThanOrEqual(aligned!.srcPeak * 1.01 + 1e-6);
+      expect(Math.abs(aligned!.lag)).toBeLessThanOrEqual(2);
+    }
 
     const half = halves.find((row) => row.sr === sr);
     expect(half).toBeDefined();

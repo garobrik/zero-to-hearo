@@ -12,6 +12,7 @@ export interface DebugStats {
   lateQuanta: number;
   mono: boolean;
   preset: 'aligned' | 'cheaper';
+  directFeed: boolean;
 }
 
 export interface DebugReadout {
@@ -44,6 +45,7 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
       __COMMIT__,
       `${Math.round(s?.sampleRate ?? 0)} Hz`,
       s?.preset ?? 'aligned',
+      s?.directFeed ? 'direct' : 'seek',
       s?.mono ? 'mono' : 'stereo',
     ].join(' · ');
   }

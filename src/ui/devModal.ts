@@ -9,7 +9,7 @@ export interface DevModal {
   close(): void;
 }
 
-type BoolKey = 'mono' | 'cheap' | 'keepAlive' | 'bigHop' | 'smallBlock';
+type BoolKey = 'mono' | 'cheap' | 'keepAlive' | 'bigHop' | 'smallBlock' | 'directFeed';
 
 const OPTIONS: { key: BoolKey; label: string }[] = [
   { key: 'mono', label: 'mono' },
@@ -17,6 +17,7 @@ const OPTIONS: { key: BoolKey; label: string }[] = [
   { key: 'keepAlive', label: 'silent loop' },
   { key: 'bigHop', label: 'bigger hop' },
   { key: 'smallBlock', label: 'smaller block' },
+  { key: 'directFeed', label: 'direct feed' },
 ];
 
 const RATES: { value: DebugRate; label: string }[] = [
@@ -71,11 +72,12 @@ export function mountDevModal(readout: DebugReadout): DevModal {
   });
 
   const optionRows = [
-    boxes.slice(0, 3).map((box) => box.row),
-    el(
-      'div',
-      { class: 'dev-option-pair' },
-      boxes.slice(3).map((box) => box.row),
+    ...[0, 2, 4].map((start) =>
+      el(
+        'div',
+        { class: 'dev-option-pair' },
+        boxes.slice(start, start + 2).map((box) => box.row),
+      ),
     ),
     el(
       'div',
