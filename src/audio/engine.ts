@@ -1,5 +1,5 @@
-import SignalsmithStretch from 'signalsmith-stretch';
-import type { StretchNode } from 'signalsmith-stretch';
+import SignalsmithStretch from './signalsmith-stretch.mjs';
+import type { StretchNode } from './signalsmith-stretch.mjs';
 import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';

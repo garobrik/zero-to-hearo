@@ -19,7 +19,7 @@ interface HalfResult {
   rms: number;
 }
 
-const PACKAGE = resolve(process.cwd(), 'node_modules/signalsmith-stretch/SignalsmithStretch.mjs');
+const MODULE = resolve(process.cwd(), 'src/audio/signalsmith-stretch.mjs');
 
 const HARNESS = String.raw`<!doctype html>
 <script type="module">
@@ -181,7 +181,7 @@ let server: Server;
 let url = '';
 
 test.beforeAll(async () => {
-  const module = await readFile(PACKAGE);
+  const module = await readFile(MODULE);
   server = createServer((request, response) => {
     const path = request.url ?? '/';
     if (path === '/') {
@@ -207,7 +207,7 @@ test.afterAll(async () => {
   await new Promise<void>((done) => server.close(() => done()));
 });
 
-test('the aligned stretcher is transparent at 1x and preserves 0.5x level', async ({ page }) => {
+test('the stretcher is transparent at 1x and preserves 0.5x level', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(url);
@@ -218,15 +218,21 @@ test('the aligned stretcher is transparent at 1x and preserves 0.5x level', asyn
 
   const nulls = results.filter((row): row is NullResult => 'windowed' in row);
   const halves = results.filter((row): row is HalfResult => 'rms' in row);
+  console.log(
+    `[null] ${nulls
+      .map((row) => `${row.config}@${row.sr} ${row.windowed.toFixed(1)} dB`)
+      .join(' · ')}`,
+  );
   expect(nulls).toHaveLength(4);
   expect(halves).toHaveLength(2);
 
   for (const sr of [48000, 44100]) {
-    const broken = nulls.find((row) => row.sr === sr && row.config === 'default');
+    const unaligned = nulls.find((row) => row.sr === sr && row.config === 'default');
     const aligned = nulls.find((row) => row.sr === sr && row.config === 'aligned');
-    expect(broken).toBeDefined();
+    expect(unaligned).toBeDefined();
     expect(aligned).toBeDefined();
-    expect(broken!.windowed).toBeLessThan(10);
+    // the wrapper feeds the stretcher directly, so the interval no longer has to divide the quantum
+    expect(unaligned!.windowed).toBeGreaterThan(100);
     expect(aligned!.windowed).toBeGreaterThan(100);
     expect(aligned!.peak).toBeLessThanOrEqual(aligned!.srcPeak * 1.01 + 1e-6);
     expect(Math.abs(aligned!.lag)).toBeLessThanOrEqual(2);

@@ -15,6 +15,11 @@ wrapped in an AudioWorklet. It ships inside `dist/assets/index-*.js` (the WASM i
 base64), which is why this notice exists. Source: <https://github.com/signalsmith-audio/signalsmith-stretch>
 (MIT). Full text: `LICENSE-signalsmith.txt`.
 
+The worklet wrapper (`web/release/SignalsmithStretch.mjs` upstream) is vendored at
+`src/audio/signalsmith-stretch.mjs`, taken from release 1.3.2, upstream commit `222093b`. We
+changed one thing: buffer mode now feeds the library directly instead of copying a full history
+window and re-seeking every render quantum.
+
 **mediabunny 1.66.5** — <https://github.com/Vanilagy/mediabunny>
 Copyright © 2026-present Vanilagy. Mozilla Public License 2.0 (MPL-2.0).
 

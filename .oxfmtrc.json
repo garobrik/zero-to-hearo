@@ -3,5 +3,11 @@
   "singleQuote": true,
   "semi": true,
   "tabWidth": 2,
-  "ignorePatterns": ["dist/**", "screenshots/**", "e2e/.tmp/**", "**/*.md"]
+  "ignorePatterns": [
+    "dist/**",
+    "screenshots/**",
+    "e2e/.tmp/**",
+    "**/*.md",
+    "src/audio/signalsmith-stretch.mjs"
+  ]
 }

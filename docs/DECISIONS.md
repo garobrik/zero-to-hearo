@@ -33,6 +33,11 @@ SNR after the start-up and peak parity at both rates, while preserving 0.5× lev
 sample count is fixed in `src/audio/stretchConfig.ts`; `e2e/stretch-null.spec.ts` is the
 regression test.
 
+Since the worklet feeds the stretcher directly (`docs/research/stretch-perf.md` #1), quantum
+alignment is no longer what makes 1× transparent: the default interval also measures >120 dB
+with the vendored wrapper. The explicit interval is kept because the measurements above were
+made with it and it still divides the render quantum exactly.
+
 ## 2. The engine owns the clock, not the worklet
 
 The library reports `inputTime`, but measurements show it leads the audible position by

@@ -101,6 +101,40 @@ test('the stretch engine plays, stretches and reports a real signal', async ({ p
   );
 });
 
+test('the 0.33x rate advances at a third and a seek while playing lands', async ({ page }) => {
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  await page.evaluate(() => window.__zthEngine?.setRate(0.33));
+  await page.locator('.play').click();
+  await expect.poll(async () => (await read(page)).playing).toBe(true);
+  await page.waitForFunction(() => (window.__zth?.peak() ?? 0) > 0.02, undefined, {
+    timeout: 5_000,
+  });
+
+  const before = (await read(page)).position;
+  await page.waitForTimeout(2000);
+  const after = (await read(page)).position;
+  const slow = after - before;
+  expect(Math.abs(slow - 0.66)).toBeLessThanOrEqual(0.15);
+
+  const sought = await page.evaluate(() => {
+    window.__zthEngine?.seek(6);
+    return window.__zth?.position() ?? -1;
+  });
+  expect(Math.abs(sought - 6)).toBeLessThanOrEqual(0.02);
+  await page.waitForTimeout(400);
+  const resumed = (await read(page)).position;
+  expect(resumed).toBeGreaterThan(6.1);
+  expect(resumed).toBeLessThan(6.4);
+  const drift = await page.evaluate(() => window.__zth?.stats()?.drift ?? -1);
+  console.log(
+    `[audio] rate0.33=${slow.toFixed(3)}s seekPlaying=${sought.toFixed(3)}s ` +
+      `resume=${resumed.toFixed(3)}s drift=${drift.toFixed(3)}s`,
+  );
+});
+
 test('the engine asks the context for a playback-sized buffer', async ({ page }) => {
   await page.goto('/?fixture=1');
   await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {

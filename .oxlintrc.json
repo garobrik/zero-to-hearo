@@ -24,7 +24,12 @@
     "unicorn/consistent-function-scoping": "off",
     "eslint/no-await-in-loop": "off"
   },
-  "ignorePatterns": ["dist/**", "screenshots/**", "e2e/.tmp/**"],
+  "ignorePatterns": [
+    "dist/**",
+    "screenshots/**",
+    "e2e/.tmp/**",
+    "src/audio/signalsmith-stretch.mjs"
+  ],
   "overrides": [
     {
       "files": ["tests/**/*.test.ts", "e2e/**/*.ts"],
