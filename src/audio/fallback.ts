@@ -1,4 +1,4 @@
-import type { AudioEngine } from './engine';
+import type { AudioEngine, AudioStats } from './engine';
 import { wavBlob } from './wav';
 import { tooLong } from '../lib/limits';
 
@@ -73,7 +73,18 @@ export function createFallbackEngine(): AudioEngine {
     position: () => clamp(audio.currentTime),
     duration: () => duration,
     isPlaying: () => !audio.paused && !audio.ended,
-    baseLatency: () => ctx?.baseLatency ?? 0,
+    stats(): AudioStats {
+      return {
+        kind: 'element',
+        sampleRate: ctx?.sampleRate ?? 0,
+        baseLatency: ctx?.baseLatency ?? 0,
+        outputLatency: ctx?.outputLatency ?? 0,
+        latency: 0,
+        blockMs: 0,
+        interval: 0,
+        drift: 0,
+      };
+    },
     onEnd(cb) {
       endCbs.add(cb);
       return () => endCbs.delete(cb);

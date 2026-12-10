@@ -3,8 +3,19 @@ import type { StretchNode } from 'signalsmith-stretch';
 import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';
-import { intervalMsFor } from './stretchConfig';
+import { INTERVAL_SAMPLES, intervalMsFor } from './stretchConfig';
 import { tooLong } from '../lib/limits';
+
+export interface AudioStats {
+  kind: 'stretch' | 'element';
+  sampleRate: number;
+  baseLatency: number;
+  outputLatency: number;
+  latency: number;
+  blockMs: number;
+  interval: number;
+  drift: number;
+}
 
 export interface AudioEngine {
   readonly kind: 'stretch' | 'element';
@@ -18,7 +29,7 @@ export interface AudioEngine {
   position(): number;
   duration(): number;
   isPlaying(): boolean;
-  baseLatency(): number;
+  stats(): AudioStats;
   onEnd(cb: () => void): () => void;
   analyse(): Float32Array;
   dispose(): void;
@@ -28,6 +39,7 @@ const LEAD = 0.02;
 const REPORTED_LEAD = 0.1;
 const DRIFT_LIMIT = 0.35;
 const END_SLACK = 0.02;
+const BLOCK_MS = 120;
 
 class StretchEngine implements AudioEngine {
   readonly kind = 'stretch' as const;
@@ -43,12 +55,14 @@ class StretchEngine implements AudioEngine {
   private readonly frame: Float32Array<ArrayBuffer>;
   private timer: ReturnType<typeof setInterval> | null = null;
   private fresh = true;
+  private drift = 0;
 
   constructor(
     private readonly ctx: AudioContext,
     private readonly node: StretchNode,
     private readonly gain: GainNode,
     private readonly analyser: AnalyserNode,
+    private readonly stretchLatency: number,
   ) {
     this.frame = new Float32Array(analyser.fftSize);
     gain.gain.value = 0;
@@ -65,7 +79,9 @@ class StretchEngine implements AudioEngine {
       return;
     }
     const target = Math.min(Math.max(reported - REPORTED_LEAD, 0), this.clock.duration);
-    if (Math.abs(target - position) > DRIFT_LIMIT) {
+    const drift = Math.abs(target - position);
+    if (drift > this.drift) this.drift = drift;
+    if (drift > DRIFT_LIMIT) {
       this.clock = { ...this.clock, position: target, p0: target, t0: now };
     }
   }
@@ -100,6 +116,7 @@ class StretchEngine implements AudioEngine {
     this.ctx.resume().catch(() => undefined);
     const now = this.ctx.currentTime;
     if (this.clock.playing) return;
+    this.drift = 0;
     const atEnd = this.clock.duration > 0 && clockNow(this.clock, now) >= this.clock.duration;
     const lead = this.fresh || atEnd ? 0 : LEAD;
     this.clock = clockStart(this.clock, now);
@@ -163,8 +180,17 @@ class StretchEngine implements AudioEngine {
     return this.clock.playing;
   }
 
-  baseLatency(): number {
-    return this.ctx.baseLatency;
+  stats(): AudioStats {
+    return {
+      kind: this.kind,
+      sampleRate: this.ctx.sampleRate,
+      baseLatency: this.ctx.baseLatency,
+      outputLatency: this.ctx.outputLatency,
+      latency: this.stretchLatency,
+      blockMs: BLOCK_MS,
+      interval: INTERVAL_SAMPLES,
+      drift: this.drift,
+    };
   }
 
   onEnd(cb: () => void): () => void {
@@ -236,13 +262,14 @@ async function createStretchEngine(): Promise<AudioEngine> {
       intervalMs: intervalMsFor(ctx.sampleRate),
       splitComputation: true,
     });
+    const stretchLatency = await node.latency().catch(() => 0);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     const gain = ctx.createGain();
     node.connect(gain);
     gain.connect(analyser);
     analyser.connect(ctx.destination);
-    return new StretchEngine(ctx, node, gain, analyser);
+    return new StretchEngine(ctx, node, gain, analyser, stretchLatency);
   } catch (error) {
     ctx.close().catch(() => undefined);
     throw error;

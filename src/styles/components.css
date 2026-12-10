@@ -758,3 +758,29 @@
   line-height: 1.2;
   opacity: 0.55;
 }
+
+.debug {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 40;
+  max-width: 100vw;
+  padding: 0 10px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  opacity: 0.55;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+.debug-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  visibility: hidden;
+  pointer-events: none;
+}

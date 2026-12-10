@@ -12,7 +12,10 @@
     "eqeqeq": "error",
     "no-var": "error",
     "prefer-const": "error",
-    "no-underscore-dangle": ["error", { "allow": ["__zth", "__zthEngine", "__zthReady"] }],
+    "no-underscore-dangle": [
+      "error",
+      { "allow": ["__zth", "__zthEngine", "__zthReady", "__COMMIT__"] }
+    ],
     "typescript/no-explicit-any": "error",
     "import/no-unassigned-import": "off",
     "unicorn/prefer-add-event-listener": "off",

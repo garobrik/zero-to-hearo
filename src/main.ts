@@ -17,6 +17,7 @@ import { installQa } from './qa';
 import { createStore, initialState } from './state';
 import type { AppState, TrackRecord } from './state';
 import { haptic } from './ui/dom';
+import { mountDebug } from './ui/debug';
 import { createKeepAlive } from './ui/keepAlive';
 import { mountLibrary } from './ui/library';
 import type { ImportOptions } from './ui/library';
@@ -224,6 +225,7 @@ const libraryView = mountLibrary({
 });
 const trimSheet = mountTrimSheet();
 root.append(libraryView.root, libraryView.overlay, trimSheet.root);
+mountDebug(root, () => engine?.stats() ?? null).start();
 
 const keepAlive = createKeepAlive();
 const mediaSession = wireMediaSession({

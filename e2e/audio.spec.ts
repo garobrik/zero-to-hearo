@@ -106,7 +106,7 @@ test('the engine asks the context for a playback-sized buffer', async ({ page })
   await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
     timeout: 30_000,
   });
-  const latency = await page.evaluate(() => window.__zth?.baseLatency() ?? -1);
+  const latency = await page.evaluate(() => window.__zth?.stats()?.baseLatency ?? -1);
   expect(latency).toBeGreaterThanOrEqual(0.02);
   console.log(`[audio] baseLatency=${latency.toFixed(4)}s`);
 });

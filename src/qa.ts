@@ -1,4 +1,4 @@
-import type { AudioEngine } from './audio/engine';
+import type { AudioEngine, AudioStats } from './audio/engine';
 
 export interface Qa {
   position(): number;
@@ -7,7 +7,7 @@ export interface Qa {
   rate(): number;
   trackId(): string | null;
   engineKind(): string;
-  baseLatency(): number;
+  stats(): AudioStats | null;
   peak(): number;
 }
 
@@ -43,7 +43,7 @@ export function installQa(deps: QaDeps): void {
     rate: () => deps.state().rate,
     trackId: () => deps.state().trackId,
     engineKind: () => deps.engine()?.kind ?? 'none',
-    baseLatency: () => deps.engine()?.baseLatency() ?? 0,
+    stats: () => deps.engine()?.stats() ?? null,
     peak: () => peakOf(deps.engine()),
   };
 }

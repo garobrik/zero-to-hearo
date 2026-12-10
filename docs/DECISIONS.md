@@ -342,3 +342,9 @@ recordings one at a time"), because the trim step is deliberately one recording 
   live mirror. Deferred deliberately: MIDI export is ~120 lines, but exporting notes with wrong
   offsets overpromises. See `docs/research/audio-to-midi.md`.
 - Independent pitch shift: `schedule({semitones})` already works; no UI.
+
+## 14. A `?debug` readout for devices without a console
+
+`?debug` adds a fixed, non-interactive readout of build, audio and latency stats plus safe-area
+and viewport numbers. It is absent without the parameter; `pointer-events:none` keeps it out of
+layout and scrolling, and it refreshes every 500 ms and on rotation/viewport resize.

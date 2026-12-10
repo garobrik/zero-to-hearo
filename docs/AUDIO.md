@@ -78,6 +78,10 @@ Past the end of the buffers it zero-pads and keeps advancing `inputTime` (measur
 | `dropBuffers()` | frees everything; returns `{start,end}`; safe to re-`addBuffers` a different track |
 | `latency()` | `0.12` s at the default preset; **0.152–0.155 s** with the aligned interval |
 
+Both engines create the context with `latencyHint: 'playback'`: a larger hardware buffer costs
+a little output latency but keeps the audio thread from missing deadlines during steady phone
+playback.
+
 Interval: use the aligned 1536-sample interval with `splitComputation: true` (configured
 in `src/audio/stretchConfig.ts`). The default preset's 30 ms interval is not aligned to the
 128-sample worklet quantum and scrambles phase at 1×; `preset: 'cheaper'` is clean at 48 kHz
