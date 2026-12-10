@@ -577,6 +577,17 @@ test('rename keeps the row height, the meta and the action positions', async ({ 
     expect(inputMetrics.inputLeft).toBeGreaterThanOrEqual(inputMetrics.listLeft - 0.5);
     expect(inputMetrics.inputRight).toBeLessThanOrEqual(inputMetrics.listRight + 0.5);
     expect(inputMetrics.lineOverflow).toBe('visible');
+    // the row keeps the page's left edge even though the list bleeds for the input
+    const alignment = await page.evaluate(() => {
+      const line = document.querySelector<HTMLElement>('.lib-row .lib-title-line');
+      const heading = document.querySelector<HTMLElement>('.lib-title');
+      if (!line || !heading) throw new Error('missing alignment targets');
+      return {
+        line: line.getBoundingClientRect().left,
+        heading: heading.getBoundingClientRect().left,
+      };
+    });
+    expect(Math.abs(alignment.line - alignment.heading)).toBeLessThanOrEqual(1);
     await expect(meta).toBeVisible();
     await expect(meta).toHaveText(metaBefore);
     const after = await row.evaluate((node) => {
