@@ -262,7 +262,7 @@ test('the switches persist and the readout reports them after a reload', async (
   expect(lines[0]).toContain('mono');
 });
 
-test('bigger hop reports int 3072 and still plays', async ({ page }) => {
+test('bigger hop reports a 64 ms hop and still plays', async ({ page }) => {
   await bootFixture(page);
   await openSettings(page);
   await page.locator('.dev-modal input[data-key="bigHop"]').check();
@@ -270,7 +270,12 @@ test('bigger hop reports int 3072 and still plays', async ({ page }) => {
   await reloadFixture(page);
   await openSettings(page);
   const lines = await readoutLines(page);
-  expect(lines[1]).toContain('blk 120 · int 3072');
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  const rate = stats?.sampleRate ?? 0;
+  const intervalMs = ((stats?.interval ?? 0) / rate) * 1000;
+  expect(intervalMs).toBeCloseTo(64, 0);
+  expect((stats?.interval ?? 0) % 256).toBe(0);
+  expect(lines[1]).toContain(`blk 120 · int ${stats?.interval}`);
   await playToSignal(page);
 });
 
@@ -287,9 +292,9 @@ test('smaller block reports blk 60 and still plays', async ({ page }) => {
 });
 
 test('each sample rate is honoured and still plays', async ({ page }) => {
-  for (const [value, hz] of [
-    ['32000', 32000],
-    ['24000', 24000],
+  for (const [value, hz, interval] of [
+    ['32000', 32000, 1024],
+    ['24000', 24000, 768],
   ] as const) {
     await bootFixture(page);
     await openSettings(page);
@@ -300,11 +305,21 @@ test('each sample rate is honoured and still plays', async ({ page }) => {
     await openSettings(page);
     const lines = await readoutLines(page);
     expect(lines[0]).toContain(`${hz} Hz`);
-    expect(lines[1]).toContain('blk 120 · int 1536');
+    expect(lines[1]).toContain(`blk 120 · int ${interval}`);
     await playToSignal(page);
 
     await page.evaluate(() => localStorage.removeItem('zth.debug'));
   }
+});
+
+test('the native rate keeps the 32 ms hop', async ({ page }) => {
+  await bootFixture(page);
+  await openSettings(page);
+  const lines = await readoutLines(page);
+  const stats = await page.evaluate(() => window.__zth?.stats() ?? null);
+  expect([44100, 48000]).toContain(stats?.sampleRate);
+  expect(stats?.interval).toBe(1536);
+  expect(lines[1]).toContain('blk 120 · int 1536');
 });
 
 test('cheap ignores the bigger hop switch', async ({ page }) => {

@@ -4,13 +4,13 @@ import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock'
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';
 import {
-  BIG_HOP_SAMPLES,
+  BIG_HOP_SECONDS,
   BLOCK_MS,
   CHEAP_BLOCK_MS,
   CHEAP_INTERVAL_MS,
-  INTERVAL_SAMPLES,
   SMALL_BLOCK_MS,
   intervalMsFor,
+  intervalSamplesFor,
 } from './stretchConfig';
 import { createAudioContext } from './context';
 import { read } from '../lib/debugSettings';
@@ -76,7 +76,10 @@ function stretchSettings(settings: DebugSettings, sampleRate: number): StretchSe
     mono: settings.mono,
     preset: 'aligned',
     blockMs: settings.smallBlock ? SMALL_BLOCK_MS : BLOCK_MS,
-    interval: settings.bigHop && !settings.smallBlock ? BIG_HOP_SAMPLES : INTERVAL_SAMPLES,
+    interval:
+      settings.bigHop && !settings.smallBlock
+        ? intervalSamplesFor(sampleRate, BIG_HOP_SECONDS)
+        : intervalSamplesFor(sampleRate),
   };
 }
 
