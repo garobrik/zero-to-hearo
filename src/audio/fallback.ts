@@ -29,7 +29,7 @@ export function createFallbackEngine(): AudioEngine {
 
   const graph = (): void => {
     if (ctx) return;
-    ctx = new AudioContext();
+    ctx = new AudioContext({ latencyHint: 'playback' });
     analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     frame = new Float32Array(analyser.fftSize);
@@ -73,6 +73,7 @@ export function createFallbackEngine(): AudioEngine {
     position: () => clamp(audio.currentTime),
     duration: () => duration,
     isPlaying: () => !audio.paused && !audio.ended,
+    baseLatency: () => ctx?.baseLatency ?? 0,
     onEnd(cb) {
       endCbs.add(cb);
       return () => endCbs.delete(cb);

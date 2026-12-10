@@ -7,6 +7,7 @@ export interface Qa {
   rate(): number;
   trackId(): string | null;
   engineKind(): string;
+  baseLatency(): number;
   peak(): number;
 }
 
@@ -42,6 +43,7 @@ export function installQa(deps: QaDeps): void {
     rate: () => deps.state().rate,
     trackId: () => deps.state().trackId,
     engineKind: () => deps.engine()?.kind ?? 'none',
+    baseLatency: () => deps.engine()?.baseLatency() ?? 0,
     peak: () => peakOf(deps.engine()),
   };
 }

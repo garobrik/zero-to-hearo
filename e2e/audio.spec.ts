@@ -100,3 +100,13 @@ test('the stretch engine plays, stretches and reports a real signal', async ({ p
       `seek=${sought.toFixed(3)}s peak=${peakPlaying.toFixed(3)} paused=${peakPaused}`,
   );
 });
+
+test('the engine asks the context for a playback-sized buffer', async ({ page }) => {
+  await page.goto('/?fixture=1');
+  await page.waitForFunction(() => (window.__zth?.duration() ?? 0) > 0, undefined, {
+    timeout: 30_000,
+  });
+  const latency = await page.evaluate(() => window.__zth?.baseLatency() ?? -1);
+  expect(latency).toBeGreaterThanOrEqual(0.02);
+  console.log(`[audio] baseLatency=${latency.toFixed(4)}s`);
+});

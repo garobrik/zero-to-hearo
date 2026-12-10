@@ -18,6 +18,7 @@ export interface AudioEngine {
   position(): number;
   duration(): number;
   isPlaying(): boolean;
+  baseLatency(): number;
   onEnd(cb: () => void): () => void;
   analyse(): Float32Array;
   dispose(): void;
@@ -162,6 +163,10 @@ class StretchEngine implements AudioEngine {
     return this.clock.playing;
   }
 
+  baseLatency(): number {
+    return this.ctx.baseLatency;
+  }
+
   onEnd(cb: () => void): () => void {
     this.endCbs.add(cb);
     return () => this.endCbs.delete(cb);
@@ -219,7 +224,7 @@ class StretchEngine implements AudioEngine {
 }
 
 async function createStretchEngine(): Promise<AudioEngine> {
-  const ctx = new AudioContext();
+  const ctx = new AudioContext({ latencyHint: 'playback' });
   try {
     const node = await SignalsmithStretch(ctx, {
       numberOfInputs: 1,
