@@ -64,6 +64,9 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
     const safe = Math.round(probe.getBoundingClientRect().height);
     const dvh = Math.round(dvhProbe.getBoundingClientRect().height);
     const vv = Math.round(window.visualViewport?.height ?? window.innerHeight);
+    const app = document.querySelector<HTMLElement>('#app');
+    const ah = Math.round(app?.getBoundingClientRect().height ?? 0);
+    const vh = document.documentElement.clientHeight;
     const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
     return [
       `safe ${safe}`,
@@ -73,6 +76,8 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
       `dvh ${dvh}`,
       `sc ${Math.round(window.scrollY)}`,
       `vvt ${Math.round(window.visualViewport?.offsetTop ?? 0)}`,
+      `ah ${ah}`,
+      `vh ${vh}`,
       `standalone ${standalone ? 'yes' : 'no'}`,
     ].join(' · ');
   }

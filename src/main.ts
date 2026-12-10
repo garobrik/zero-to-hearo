@@ -33,6 +33,7 @@ import type { ShellRefs } from './ui/shell';
 import { onQuintupleTap } from './ui/taps';
 import { wireTransport } from './ui/transport';
 import { mountTrimSheet } from './ui/trim';
+import { fitViewport } from './ui/viewport';
 
 function mulberry32(a: number): () => number {
   return () => {
@@ -705,6 +706,7 @@ window.addEventListener('orientationchange', () => {
   resetScroll();
   playhead.frame();
 });
+fitViewport(root);
 window.visualViewport?.addEventListener('resize', resetScroll);
 window
   .matchMedia('(prefers-color-scheme: dark)')

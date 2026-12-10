@@ -6,7 +6,7 @@ const STATS =
 const TIMING =
   /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · worst \d+\.\d{2}ms$/;
 const VIEW =
-  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · standalone (yes|no)$/;
+  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · standalone (yes|no)$/;
 
 function viewNumber(line: string, name: string): number {
   const match = new RegExp(`(?:^| · )${name} (-?\\d+)(?: · |$)`).exec(line);
@@ -179,6 +179,33 @@ test('#app covers the viewport after a resize', async ({ page }) => {
     });
     expect(metrics.viewport).toEqual(size);
     expect(metrics.box).toEqual({ x: 0, y: 0, ...metrics.viewport });
+  }
+});
+
+test('#app is sized from the visual viewport', async ({ page }) => {
+  await boot(page);
+
+  for (const size of [
+    { width: 844, height: 390 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(size);
+    const metrics = await page.evaluate(() => {
+      const app = document.querySelector<HTMLElement>('#app');
+      if (!app) throw new Error('missing app');
+      return {
+        height: getComputedStyle(app).getPropertyValue('--app-height').trim(),
+        width: getComputedStyle(app).getPropertyValue('--app-width').trim(),
+        measured: Math.round(app.getBoundingClientRect().height),
+        inner: Math.round(window.innerHeight),
+        visual: Math.round(window.visualViewport?.height ?? window.innerHeight),
+      };
+    });
+    expect(metrics.inner).toBe(size.height);
+    expect(metrics.visual).toBe(metrics.inner);
+    expect(metrics.height).toBe(`${metrics.inner}px`);
+    expect(metrics.width).toBe(`${size.width}px`);
+    expect(metrics.measured).toBe(metrics.inner);
   }
 });
 
