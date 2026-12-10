@@ -27,8 +27,12 @@ function seconds(value: number): string {
 
 export function mountDebug(stats: () => DebugStats | null): DebugReadout {
   const probe = el('div', { class: 'debug-probe', attrs: { 'aria-hidden': 'true' } });
+  const dvhProbe = el('div', {
+    class: 'debug-probe debug-probe-dvh',
+    attrs: { 'aria-hidden': 'true' },
+  });
   const element = el('p', { class: 'dev-readout' });
-  document.body.append(probe);
+  document.body.append(probe, dvhProbe);
 
   let timer = 0;
   let running = false;
@@ -56,6 +60,7 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
 
   function viewLine(): string {
     const safe = Math.round(probe.getBoundingClientRect().height);
+    const dvh = Math.round(dvhProbe.getBoundingClientRect().height);
     const vv = Math.round(window.visualViewport?.height ?? window.innerHeight);
     const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
     return [
@@ -63,6 +68,9 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
       `vv ${vv}`,
       `ih ${Math.round(window.innerHeight)}`,
       `sh ${Math.round(screen.height)}`,
+      `dvh ${dvh}`,
+      `sc ${Math.round(window.scrollY)}`,
+      `vvt ${Math.round(window.visualViewport?.offsetTop ?? 0)}`,
       `standalone ${standalone ? 'yes' : 'no'}`,
     ].join(' · ');
   }

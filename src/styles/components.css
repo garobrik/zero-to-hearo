@@ -884,3 +884,8 @@
   visibility: hidden;
   pointer-events: none;
 }
+
+.debug-probe-dvh {
+  height: 100dvh;
+  padding-top: 0;
+}

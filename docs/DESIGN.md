@@ -93,7 +93,7 @@ reintroduce a wavy line.
 
 ## 5. Layout
 
-Root is `position:fixed; inset:0; height:100dvh; overflow:hidden` — a phone app, never a
+Root is `position:fixed; inset:0; overflow:hidden` — a phone app, never a
 scrolling document. Safe-area insets are applied horizontally, and the header also respects
 `env(safe-area-inset-top)`.
 

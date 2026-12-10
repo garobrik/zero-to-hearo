@@ -5,7 +5,14 @@ const STATS =
   /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (mono|stereo)$/;
 const TIMING =
   /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3}$/;
-const VIEW = /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · standalone (yes|no)$/;
+const VIEW =
+  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · standalone (yes|no)$/;
+
+function viewNumber(line: string, name: string): number {
+  const match = new RegExp(`(?:^| · )${name} (-?\\d+)(?: · |$)`).exec(line);
+  expect(match).not.toBeNull();
+  return Number(match![1]);
+}
 
 async function boot(page: Page): Promise<void> {
   await page.goto('/');
@@ -31,7 +38,7 @@ async function readoutLines(page: Page): Promise<string[]> {
 test('the readout lives only in the sheet', async ({ page }) => {
   await boot(page);
   await expect(page.locator('.debug')).toHaveCount(0);
-  await expect(page.locator('.debug-probe')).toHaveCount(1);
+  await expect(page.locator('.debug-probe')).toHaveCount(2);
 
   await openSettings(page);
   await expect(page.locator('.debug')).toHaveCount(0);
@@ -40,7 +47,7 @@ test('the readout lives only in the sheet', async ({ page }) => {
   await page.locator('.dev-modal-close').click();
   await expect(page.locator('.dev-modal')).toBeHidden();
   await expect(page.locator('.debug')).toHaveCount(0);
-  await expect(page.locator('.debug-probe')).toHaveCount(1);
+  await expect(page.locator('.debug-probe')).toHaveCount(2);
 });
 
 test('five taps on the library heading open the settings', async ({ page }) => {
@@ -106,6 +113,37 @@ test('the sheet readout reports build, audio and viewport stats', async ({ page 
   expect(lines[0]).toMatch(STATS);
   expect(lines[1]).toMatch(TIMING);
   expect(lines[2]).toMatch(VIEW);
+});
+
+test('the dvh probe measures the viewport', async ({ page }) => {
+  await boot(page);
+  await openSettings(page);
+
+  const line = (await readoutLines(page))[2]!;
+  expect(line).toMatch(VIEW);
+  expect(viewNumber(line, 'dvh')).toBe(viewNumber(line, 'ih'));
+});
+
+test('#app covers the viewport after a resize', async ({ page }) => {
+  await boot(page);
+
+  for (const size of [
+    { width: 844, height: 390 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(size);
+    const metrics = await page.evaluate(() => {
+      const app = document.querySelector<HTMLElement>('#app');
+      if (!app) throw new Error('missing app');
+      const rect = app.getBoundingClientRect();
+      return {
+        box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      };
+    });
+    expect(metrics.viewport).toEqual(size);
+    expect(metrics.box).toEqual({ x: 0, y: 0, ...metrics.viewport });
+  }
 });
 
 test('the sheet and its panel fit without scrolling', async ({ page }) => {

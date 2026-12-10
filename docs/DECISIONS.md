@@ -160,7 +160,11 @@ share regardless of what the scrubber needed. The grid is now
 header hugs the top (plus `env(safe-area-inset-top)`), and the transport's three buttons
 each own a full-height third of the content width.
 
-Height is `100dvh` (not `100vh`) so the mobile URL bar doesn't clip the scrubber; safe-area
+Height comes from `position: fixed; inset: 0`, never from `100dvh`. With `top`, `bottom` and
+`height` all set, `height` wins and the box follows `dvh` instead of the viewport; on iOS a
+standalone app behind an opaque status bar can report a `dvh` 20 px taller than the visible
+viewport, which lifted the header under the clock after landscape → portrait. `inset: 0`
+leaves the safe-area padding as the only thing that can move the box. Safe-area
 insets are applied horizontally, at the top, and at the bottom of the grid (`#app`'s
 `padding-bottom`), so the scrubber never sits under a home indicator. Six speed options were
 chosen because they fit one line above the scrubber at 375 px without dropping the type below
@@ -377,3 +381,6 @@ timer that only runs while the sheet is open. The three switches (`mono`, `cheap
 JSON, a value or the storage itself is missing. `mono` halves the DSP work but keeps the
 gain → analyser → destination graph unchanged, `cheaper` swaps the aligned interval for the
 vendor preset, and `silent loop` skips the iOS keep-alive element; they apply on reload.
+The viewport line also reports a `100dvh` probe (`dvh`) beside `scrollY` (`sc`) and
+`visualViewport.offsetTop` (`vvt`), so a device report can tell a `dvh` that disagrees with
+the visible viewport from a page that was scrolled or offset.
