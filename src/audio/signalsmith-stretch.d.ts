@@ -9,7 +9,15 @@ declare module 'signalsmith-stretch' {
     loopEnd?: number;
   }
 
+  export interface StretchConfig {
+    blockMs?: number;
+    intervalMs?: number;
+    splitComputation?: boolean;
+    preset?: 'default' | 'cheaper' | null;
+  }
+
   export interface StretchNode extends AudioWorkletNode {
+    configure(config: StretchConfig): Promise<unknown>;
     schedule(segment: StretchSchedule): Promise<unknown>;
     addBuffers(buffers: Float32Array[]): Promise<number>;
     dropBuffers(): Promise<{ start: number; end: number }>;

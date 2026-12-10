@@ -76,10 +76,12 @@ Past the end of the buffers it zero-pads and keeps advancing `inputTime` (measur
 | `schedule({active:false, input})` | pauses; **no** further `'time'` messages are emitted |
 | `setUpdateInterval(s, cb)` | cb gets the (leading) input time; default 0.1 s |
 | `dropBuffers()` | frees everything; returns `{start,end}`; safe to re-`addBuffers` a different track |
-| `latency()` | `0.12` s at the default preset |
+| `latency()` | `0.12` s at the default preset; **0.152–0.155 s** with the aligned interval |
 
-Preset: leave `configure()` alone (default block length). `preset: 'cheaper'` is a
-low-end-device escape hatch, not a default.
+Interval: use the aligned 1536-sample interval with `splitComputation: true` (configured
+in `src/audio/stretchConfig.ts`). The default preset's 30 ms interval is not aligned to the
+128-sample worklet quantum and scrambles phase at 1×; `preset: 'cheaper'` is clean at 48 kHz
+but broken at 44.1 kHz. See §5.
 
 ## 2. Decode
 
@@ -168,8 +170,12 @@ Rates are exactly `0.33 | 0.5 | 0.6 | 0.75 | 0.9 | 1.0`. Pass them straight to
 `schedule({rate})` — the worklet crossfades internally, verified: 400 ms of wall time moved the position `0.209 s`
 at 0.5× and `0.418 s` at 1.0× (the shortfall is the 20 ms lead + message quantisation).
 
-Keep a single code path through the stretcher at 1.0× rather than bypassing it; a
-topology switch mid-playback is a bug farm and the stretch is transparent at unity.
+Keep a single code path through the stretcher at 1.0×. With the aligned interval and
+`splitComputation: true`, 1× is bit-transparent after the ~0.3 s start-up (null-test windowed
+SNR >100 dB at 44.1 and 48 kHz; peak parity with the source); the default preset is not.
+`e2e/stretch-null.spec.ts` pins this. A true `AudioBufferSourceNode` bypass would be more
+direct but adds a second PCM copy and a topology switch; it remains an option if a device is
+CPU-bound.
 
 ## 6. Fallback engine
 

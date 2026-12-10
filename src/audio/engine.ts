@@ -3,6 +3,7 @@ import type { StretchNode } from 'signalsmith-stretch';
 import { clockNow, clockPause, clockRate, clockSeek, clockStart } from './clock';
 import type { Clock } from './clock';
 import { createFallbackEngine } from './fallback';
+import { intervalMsFor } from './stretchConfig';
 import { tooLong } from '../lib/limits';
 
 export interface AudioEngine {
@@ -224,6 +225,11 @@ async function createStretchEngine(): Promise<AudioEngine> {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [2],
+    });
+    await node.configure({
+      blockMs: 120,
+      intervalMs: intervalMsFor(ctx.sampleRate),
+      splitComputation: true,
     });
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;

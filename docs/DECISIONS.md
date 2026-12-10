@@ -19,7 +19,19 @@ It also exposes `semitones` and `formantCompensation` for free, so a pitch-shift
 feature later is ~half a day rather than a new engine.
 
 Costs: the WASM heap holds a copy of the decoded track (~92 MB per 4 minutes stereo at
-48 kHz), and the node has ~120 ms of latency, which is irrelevant for this use.
+48 kHz), and the node has ~152–155 ms of latency with the aligned interval, which is
+irrelevant for this use.
+
+### 1a. The STFT interval is aligned to the render quantum
+
+The default 30 ms interval (1440 samples at 48 kHz, 1323 at 44.1 kHz) is not a multiple of
+the worklet's 128-sample quantum, and `splitComputation` is off, so at 1× the analysis block
+starts mid-quantum and the phase vocoder jumps every block. Measured: null SNR ≈ 0 dB,
+transients 1.7–2.9× the source (clipping). Configuring `blockMs: 120`,
+`intervalMs: 1536 / sampleRate`, `splitComputation: true` gives 125–135 dB windowed null
+SNR after the start-up and peak parity at both rates, while preserving 0.5× level. The
+sample count is fixed in `src/audio/stretchConfig.ts`; `e2e/stretch-null.spec.ts` is the
+regression test.
 
 ## 2. The engine owns the clock, not the worklet
 
