@@ -251,6 +251,30 @@ test('download saves the stored blob under the title and keeps the original exte
   expect(booted.errors).toEqual([]);
 });
 
+test('a failing download names the error', async ({ page }) => {
+  await page.addInitScript(() => {
+    const hook = { fail: false };
+    (window as unknown as { zthBlobReads?: { fail: boolean } }).zthBlobReads = hook;
+    const proto = Blob.prototype as unknown as { arrayBuffer(): Promise<ArrayBuffer> };
+    const original = proto.arrayBuffer;
+    proto.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
+      if (hook.fail) return Promise.reject(new DOMException('boom', 'EncodingError'));
+      return original.call(this);
+    };
+  });
+  const booted = await boot(page);
+  await importSingle(page);
+
+  await page.evaluate(() => {
+    (window as unknown as { zthBlobReads?: { fail: boolean } }).zthBlobReads!.fail = true;
+  });
+  await page.locator('.lib-download').click();
+  const error = page.locator('.lib-error');
+  await expect(error).toBeVisible();
+  await expect(error).toContainText('EncodingError');
+  expect(booted.errors).toEqual([]);
+});
+
 test('a screen recording downloads when webkit refuses indexeddb blobs', async ({ page }) => {
   await page.addInitScript(() => {
     const fromIdb = new WeakSet<Blob>();

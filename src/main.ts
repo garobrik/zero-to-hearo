@@ -173,6 +173,11 @@ function closeLibrary(restoreFocus = true): void {
   if (target?.isConnected) target.focus();
 }
 
+function errorName(error: unknown): string {
+  if (error instanceof Error) return error.name;
+  return typeof error === 'object' ? 'unknown' : typeof error;
+}
+
 function showError(message: string): void {
   window.clearTimeout(errorTimer);
   store.set({ error: message, loading: null, loadingId: null });
@@ -267,8 +272,8 @@ async function loadRecord(record: TrackRecord): Promise<void> {
     });
     playhead.kick();
     haptic();
-  } catch {
-    showError("couldn't read that file — try mp3, m4a or wav");
+  } catch (error) {
+    showError(`couldn't read that file (${errorName(error)}) — try mp3, m4a or wav`);
   }
 }
 
@@ -334,8 +339,8 @@ async function downloadRecord(id: string): Promise<void> {
     link.remove();
     // revoke after the click has handed the blob to the downloader
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch {
-    showError('could not download that piece');
+  } catch (error) {
+    showError(`could not download that piece (${errorName(error)})`);
   }
 }
 
