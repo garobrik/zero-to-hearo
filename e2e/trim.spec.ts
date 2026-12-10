@@ -75,20 +75,35 @@ async function storedRows(page: Page): Promise<StoredRow[]> {
         request.onerror = () => reject(request.error ?? new Error('indexeddb open failed'));
         request.onsuccess = () => {
           const db = request.result;
-          const tx = db.transaction('tracks', 'readonly');
-          const rows = tx.objectStore('tracks').getAll();
-          rows.onerror = () => reject(rows.error ?? new Error('indexeddb read failed'));
-          rows.onsuccess = () =>
-            resolve(
-              (rows.result as (StoredRow & { blob: Blob })[]).map((row) => ({
-                title: row.title,
-                fileName: row.fileName,
-                mime: row.mime,
-                bytes: row.bytes,
-                durationSec: row.durationSec,
-                blobSize: row.blob.size,
-              })),
-            );
+          const tx = db.transaction(['tracks', 'audio'], 'readonly');
+          const audio = tx.objectStore('audio');
+          const rowsReq = tx.objectStore('tracks').getAll();
+          rowsReq.onerror = () => reject(rowsReq.error ?? new Error('indexeddb read failed'));
+          rowsReq.onsuccess = () => {
+            const rows = rowsReq.result as (StoredRow & { id: string })[];
+            const out: StoredRow[] = [];
+            let pending = rows.length;
+            if (pending === 0) {
+              resolve(out);
+              return;
+            }
+            rows.forEach((row, index) => {
+              const bytes = audio.get(row.id);
+              bytes.onerror = () => reject(bytes.error ?? new Error('indexeddb read failed'));
+              bytes.onsuccess = () => {
+                out[index] = {
+                  title: row.title,
+                  fileName: row.fileName,
+                  mime: row.mime,
+                  bytes: row.bytes,
+                  durationSec: row.durationSec,
+                  blobSize: bytes.result instanceof ArrayBuffer ? bytes.result.byteLength : 0,
+                };
+                pending -= 1;
+                if (pending === 0) resolve(out);
+              };
+            });
+          };
         };
       }),
   );

@@ -254,19 +254,18 @@ test('download saves the stored blob under the title and keeps the original exte
 test('a failing download names the error', async ({ page }) => {
   await page.addInitScript(() => {
     const hook = { fail: false };
-    (window as unknown as { zthBlobReads?: { fail: boolean } }).zthBlobReads = hook;
-    const proto = Blob.prototype as unknown as { arrayBuffer(): Promise<ArrayBuffer> };
-    const original = proto.arrayBuffer;
-    proto.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
-      if (hook.fail) return Promise.reject(new DOMException('boom', 'EncodingError'));
-      return original.call(this);
+    (window as unknown as { zthObjectUrls?: { fail: boolean } }).zthObjectUrls = hook;
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object: Blob | MediaSource): string => {
+      if (hook.fail) throw new DOMException('boom', 'EncodingError');
+      return create(object);
     };
   });
   const booted = await boot(page);
   await importSingle(page);
 
   await page.evaluate(() => {
-    (window as unknown as { zthBlobReads?: { fail: boolean } }).zthBlobReads!.fail = true;
+    (window as unknown as { zthObjectUrls?: { fail: boolean } }).zthObjectUrls!.fail = true;
   });
   await page.locator('.lib-download').click();
   const error = page.locator('.lib-error');

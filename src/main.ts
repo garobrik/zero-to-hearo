@@ -262,8 +262,7 @@ async function loadRecord(record: TrackRecord): Promise<void> {
   if (!library || !engine) return;
   store.set({ loading: `reading ${record.title}…`, loadingId: record.id, error: null });
   try {
-    const blob = await library.blob(record.id);
-    const buffer = await engine.decode(await blob.arrayBuffer());
+    const buffer = await engine.decode(await library.audio(record.id));
     await engine.load(buffer);
     await library.touch(record.id);
     store.set({
@@ -331,9 +330,8 @@ async function downloadRecord(id: string): Promise<void> {
   const record = store.get().tracks.find((track) => track.id === id);
   if (!library || !record) return;
   try {
-    const stored = await library.blob(id);
-    // safari cannot serve an object url for a blob that came back from indexeddb
-    const blob = new Blob([await stored.arrayBuffer()], { type: stored.type });
+    const data = await library.audio(id);
+    const blob = new Blob([data], { type: record.mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

@@ -34,8 +34,76 @@ function makeTrack(over: Partial<NewTrack> = {}): NewTrack {
   };
 }
 
-async function bytesOf(blob: Blob): Promise<number[]> {
-  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+async function bytesOf(buffer: ArrayBuffer): Promise<number[]> {
+  return Array.from(new Uint8Array(buffer));
+}
+
+function openRaw(name: string, version?: number): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('open failed'));
+    req.onblocked = () => reject(new Error('open blocked'));
+  });
+}
+
+async function readRaw<T>(name: string, store: string, key: IDBValidKey): Promise<T | undefined> {
+  const db = await openRaw(name);
+  try {
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const req = db.transaction(store, 'readonly').objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error ?? new Error('read failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function writeRaw(
+  name: string,
+  store: string,
+  value: unknown,
+  key?: IDBValidKey,
+): Promise<void> {
+  const db = await openRaw(name);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      if (key === undefined) tx.objectStore(store).put(value);
+      else tx.objectStore(store).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('write failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('write aborted'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function legacyRow(id: string, blob: Blob, over: Partial<NewTrack> = {}): Record<string, unknown> {
+  return { ...makeTrack(over), id, addedAt: 1, lastPlayedAt: 2, blob };
+}
+
+async function seedV1(name: string, rows: Record<string, unknown>[]): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore('tracks', { keyPath: 'id' });
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('tracks', 'readwrite');
+      for (const row of rows) tx.objectStore('tracks').put(row);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error ?? new Error('seed failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('seed aborted'));
+    };
+    req.onerror = () => reject(req.error ?? new Error('seed open failed'));
+  });
 }
 
 afterEach(() => {
@@ -44,7 +112,7 @@ afterEach(() => {
 });
 
 describe('openLibrary', () => {
-  it('round-trips a track with its peaks and blob', async () => {
+  it('round-trips a track with its peaks and bytes', async () => {
     const lib = await openLibrary(dbName());
     const added = await lib.add(makeTrack(), makeBlob());
 
@@ -65,17 +133,42 @@ describe('openLibrary', () => {
     expect(got.channels).toBe(2);
     expect(got.peaks).toBeInstanceOf(Float32Array);
     expect(Array.from(got.peaks)).toEqual(Array.from(makePeaks()));
-    expect(await bytesOf(await lib.blob(got.id))).toEqual([1, 2, 3, 4]);
+    expect(got).not.toHaveProperty('blob');
+    expect(await bytesOf(await lib.audio(got.id))).toEqual([1, 2, 3, 4]);
   });
 
-  it('returns the stored blob with identical bytes and type', async () => {
+  it('returns the stored bytes', async () => {
     const lib = await openLibrary(dbName());
     const bytes = [255, 0, 128, 64, 32];
     const added = await lib.add(makeTrack({ mime: 'audio/mpeg' }), makeBlob(bytes));
-    const blob = await lib.blob(added.id);
-    expect(blob.type).toBe('audio/wav');
-    expect(blob.size).toBe(bytes.length);
-    expect(await bytesOf(blob)).toEqual(bytes);
+    expect(await bytesOf(await lib.audio(added.id))).toEqual(bytes);
+  });
+
+  it('returns a fresh buffer on every read, so a decode cannot destroy the stored audio', async () => {
+    const lib = await openLibrary(dbName());
+    const added = await lib.add(makeTrack(), makeBlob([9, 8, 7]));
+
+    const first = await lib.audio(added.id);
+    const detached = structuredClone(first, { transfer: [first] });
+    expect(first.byteLength).toBe(0);
+
+    const second = await lib.audio(added.id);
+    expect(second).not.toBe(detached);
+    expect(await bytesOf(second)).toEqual([9, 8, 7]);
+    expect(await bytesOf(detached)).toEqual([9, 8, 7]);
+  });
+
+  it('stores metadata and audio in separate stores, with no blob in the row', async () => {
+    const name = dbName();
+    const lib = await openLibrary(name);
+    const added = await lib.add(makeTrack(), makeBlob([4, 3, 2, 1]));
+
+    const row = await readRaw<Record<string, unknown>>(name, 'tracks', added.id);
+    expect(row?.title).toBe('Song');
+    expect(row).not.toHaveProperty('blob');
+    const stored = await readRaw<ArrayBuffer>(name, 'audio', added.id);
+    expect(stored).toBeInstanceOf(ArrayBuffer);
+    expect(await bytesOf(stored!)).toEqual([4, 3, 2, 1]);
   });
 
   it('orders by lastPlayedAt and moves a touched track to the front', async () => {
@@ -94,15 +187,18 @@ describe('openLibrary', () => {
     expect(b.id).not.toBe(a.id);
   });
 
-  it('removes a track', async () => {
-    const lib = await openLibrary(dbName());
+  it('removes a track from both stores', async () => {
+    const name = dbName();
+    const lib = await openLibrary(name);
     const added = await lib.add(makeTrack(), makeBlob());
     await lib.remove(added.id);
     expect(await lib.list()).toEqual([]);
-    await expect(lib.blob(added.id)).rejects.toThrow();
+    await expect(lib.audio(added.id)).rejects.toThrow(/not found/);
+    expect(await readRaw(name, 'tracks', added.id)).toBeUndefined();
+    expect(await readRaw(name, 'audio', added.id)).toBeUndefined();
   });
 
-  it('renames a track without touching the blob or the timestamps', async () => {
+  it('renames a track without touching the audio or the timestamps', async () => {
     const clock = vi.spyOn(Date, 'now');
     clock.mockReturnValue(1000);
     const lib = await openLibrary(dbName());
@@ -118,7 +214,7 @@ describe('openLibrary', () => {
     expect(row.lastPlayedAt).toBe(1000);
     expect(row.bytes).toBe(1234);
     expect(Array.from(row.peaks)).toEqual(Array.from(makePeaks()));
-    expect(await bytesOf(await lib.blob(added.id))).toEqual([5, 6]);
+    expect(await bytesOf(await lib.audio(added.id))).toEqual([5, 6]);
   });
 
   it('persists a rename across reopen', async () => {
@@ -129,7 +225,7 @@ describe('openLibrary', () => {
 
     const second = await openLibrary(name);
     expect((await second.list())[0]!.title).toBe('After');
-    expect(await bytesOf(await second.blob(added.id))).toEqual([1]);
+    expect(await bytesOf(await second.audio(added.id))).toEqual([1]);
   });
 
   it('rejects renaming an unknown id', async () => {
@@ -147,7 +243,72 @@ describe('openLibrary', () => {
     const second = await openLibrary(name);
     const list = await second.list();
     expect(list.map((r) => r.id)).toEqual([added.id]);
-    expect(await bytesOf(await second.blob(added.id))).toEqual([9, 8, 7]);
+    expect(await bytesOf(await second.audio(added.id))).toEqual([9, 8, 7]);
+  });
+
+  it('migrates a v1 database in the background and strips the blob from the row', async () => {
+    const name = dbName();
+    await seedV1(name, [legacyRow('legacy', makeBlob([7, 8, 9]), { title: 'Legacy' })]);
+
+    const lib = await openLibrary(name);
+    expect((await lib.list()).map((r) => r.title)).toEqual(['Legacy']);
+
+    await vi.waitFor(async () => {
+      const row = await readRaw<{ blob?: Blob }>(name, 'tracks', 'legacy');
+      expect(row?.blob).toBeUndefined();
+    });
+    expect(await bytesOf(await lib.audio('legacy'))).toEqual([7, 8, 9]);
+    const stored = await readRaw<ArrayBuffer>(name, 'audio', 'legacy');
+    expect(await bytesOf(stored!)).toEqual([7, 8, 9]);
+    expect(await readRaw<number>(name, 'meta', 'blobs-migrated')).toBe(1);
+  });
+
+  it('skips an unreadable legacy blob, migrates the healthy row and retries later', async () => {
+    const name = dbName();
+    const badSize = 13;
+    await seedV1(name, [
+      legacyRow('a-bad', new Blob([new Uint8Array(badSize)], { type: 'audio/wav' })),
+      legacyRow('b-good', makeBlob([4, 5])),
+    ]);
+
+    const original = Blob.prototype.arrayBuffer;
+    const attempts: number[] = [];
+    vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(function (this: Blob) {
+      if (this.size === badSize) {
+        attempts.push(this.size);
+        return Promise.reject(new DOMException('unreadable', 'EncodingError'));
+      }
+      return original.call(this);
+    });
+
+    const lib = await openLibrary(name);
+    await vi.waitFor(async () => {
+      expect(attempts.length).toBeGreaterThan(0);
+      const good = await readRaw<{ blob?: Blob }>(name, 'tracks', 'b-good');
+      expect(good?.blob).toBeUndefined();
+    });
+
+    const bad = await readRaw<{ blob?: Blob }>(name, 'tracks', 'a-bad');
+    expect(bad?.blob).toBeInstanceOf(Blob);
+    expect(await readRaw(name, 'audio', 'a-bad')).toBeUndefined();
+    expect(await bytesOf(await lib.audio('b-good'))).toEqual([4, 5]);
+    expect(await readRaw(name, 'meta', 'blobs-migrated')).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+
+  it('serves and heals a legacy row the background pass has not reached', async () => {
+    const name = dbName();
+    const lib = await openLibrary(name);
+    await vi.waitFor(async () => {
+      expect(await readRaw<number>(name, 'meta', 'blobs-migrated')).toBe(1);
+    });
+
+    await writeRaw(name, 'tracks', legacyRow('late', makeBlob([1, 2, 3])));
+    expect(await bytesOf(await lib.audio('late'))).toEqual([1, 2, 3]);
+
+    const row = await readRaw<{ blob?: Blob }>(name, 'tracks', 'late');
+    expect(row?.blob).toBeUndefined();
+    expect(await bytesOf((await readRaw<ArrayBuffer>(name, 'audio', 'late'))!)).toEqual([1, 2, 3]);
   });
 
   it('sums track bytes for usage when storage is unavailable', async () => {
@@ -224,16 +385,16 @@ describe('openLibrary', () => {
     expect(await lib.persist()).toBe(true);
   });
 
-  it('stores a 2 MB blob', async () => {
+  it('stores 2 MB of audio', async () => {
     const lib = await openLibrary(dbName());
     const bytes = new Uint8Array(2 * 1024 * 1024);
     for (let i = 0; i < bytes.length; i += 4096) bytes[i] = i & 0xff;
     const blob = new Blob([bytes], { type: 'audio/mpeg' });
     const added = await lib.add(makeTrack({ bytes: blob.size, mime: 'audio/mpeg' }), blob);
     expect((await lib.list())[0]!.bytes).toBe(blob.size);
-    const back = await lib.blob(added.id);
-    expect(back.size).toBe(blob.size);
-    expect((await back.arrayBuffer()).byteLength).toBe(blob.size);
+    const back = await lib.audio(added.id);
+    expect(back.byteLength).toBe(blob.size);
+    expect(new Uint8Array(back).subarray(0, 8)).toEqual(bytes.subarray(0, 8));
   });
 
   it('gives two adds distinct ids', async () => {

@@ -13,7 +13,7 @@ Browser
 │   rows built by src/ui/*, re-rendered from a single store
 ├─ store (src/state.ts)          tiny pub/sub, one AppState object
 ├─ audio engine (src/audio/)     SignalsmithStretch AudioWorklet; owns the clock
-├─ library (src/lib/library.ts)  IndexedDB: original Blob + peaks + metadata
+├─ library (src/lib/library.ts)  IndexedDB: metadata + peaks, audio bytes in their own store
 └─ static assets                 fonts, 113 KB worklet bundle, no network at runtime
 ```
 
@@ -32,7 +32,7 @@ whole UI is ~1200 lines of DOM.
 | time stretch | `signalsmith-stretch` 1.3.2 (WASM/AudioWorklet, MIT) | real pitch-preserving stretch, 113 KB, no COOP/COEP; see AUDIO.md |
 | clock | `AudioContext.currentTime`, owned by the engine | smooth 60 fps playhead with no smoothing and no drift |
 | waveform | precomputed 2048-bucket min/max in IndexedDB | instant render, no re-analysis on load |
-| audio storage | original file `Blob` (not decoded PCM) | 4–6× smaller; re-decode is ~2 s and only on load |
+| audio storage | original file bytes (`ArrayBuffer`, not decoded PCM) | 4–6× smaller; re-decode is ~2 s and only on load; no blobs cross IndexedDB (iOS) |
 | screen recordings | mediabunny demux → audio-only MP4 → trim → store `m4a` | the video is never decoded, held whole, or stored; avoids WebKit's `.mov`/`mp4a` v1 rejection |
 | peaks storage | `Float32Array` in IndexedDB | render is independent of decode |
 | scrubbing | relative drag, incremental, exponential fine factor on vertical | see below |
@@ -100,7 +100,7 @@ export function createEngine(): Promise<AudioEngine>;
 export interface Library {
   list(): Promise<TrackRecord[]>;
   add(rec: Omit<TrackRecord,'id'|'addedAt'|'lastPlayedAt'>, blob: Blob): Promise<TrackRecord>;
-  blob(id: string): Promise<Blob>;
+  audio(id: string): Promise<ArrayBuffer>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   touch(id: string): Promise<void>;
@@ -187,5 +187,5 @@ and `docs/research/audio-capture.md`. The store already keys tracks by
 `id` + `source`, so a remote provider can add records without touching the player.
 Stem splitting → `docs/research/stem-splitting.md`; the engine boundary (`load(AudioBuffer)`)
 is where a stem selector slots in. Audio→MIDI → `docs/research/audio-to-midi.md`; the seam is
-`transcribe(blob, startSec, endSec) → Note[]`, re-decoding the stored blob into a 22.05 kHz
+`transcribe(blob, startSec, endSec) → Note[]`, re-decoding the stored bytes into a 22.05 kHz
 offline context rather than keeping a second decoded copy in memory.

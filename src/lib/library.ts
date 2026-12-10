@@ -3,7 +3,7 @@ import type { TrackRecord } from '../state';
 export interface Library {
   list(): Promise<TrackRecord[]>;
   add(rec: Omit<TrackRecord, 'id' | 'addedAt' | 'lastPlayedAt'>, blob: Blob): Promise<TrackRecord>;
-  blob(id: string): Promise<Blob>;
+  audio(id: string): Promise<ArrayBuffer>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   touch(id: string): Promise<void>;
@@ -12,12 +12,17 @@ export interface Library {
 }
 
 const DB_NAME = 'zero-to-hearo';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'tracks';
+const AUDIO = 'audio';
+const META = 'meta';
 const LAST_PLAYED = 'lastPlayedAt';
+const MIGRATED = 'blobs-migrated';
 
+// iOS Safari reads an IndexedDB blob once per session; bytes live in their own store instead.
+// v1 rows keep their blob until the lazy migration (or an audio() read) promotes them.
 interface TrackRow extends TrackRecord {
-  blob: Blob;
+  blob?: Blob;
 }
 
 function getAll<T>(store: IDBObjectStore): Promise<T[]> {
@@ -42,6 +47,16 @@ function complete(tx: IDBTransaction): Promise<void> {
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
     tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
   });
+}
+
+function readOne<T>(db: IDBDatabase, store: string, key: IDBValidKey): Promise<T | undefined> {
+  const tx = db.transaction(store, 'readonly');
+  return getOne<T>(tx.objectStore(store), key);
+}
+
+async function readAll<T>(db: IDBDatabase, store: string): Promise<T[]> {
+  const tx = db.transaction(store, 'readonly');
+  return getAll<T>(tx.objectStore(store));
 }
 
 function toRecord(row: TrackRow): TrackRecord {
@@ -69,11 +84,46 @@ function storageApi(): StorageManager | undefined {
   }
 }
 
+async function promote(db: IDBDatabase, id: string, bytes: ArrayBuffer): Promise<void> {
+  const tx = db.transaction([STORE, AUDIO], 'readwrite');
+  const tracks = tx.objectStore(STORE);
+  const row = await getOne<TrackRow>(tracks, id);
+  if (!row) {
+    tx.abort();
+    return;
+  }
+  tx.objectStore(AUDIO).put(bytes, id);
+  delete row.blob;
+  tracks.put(row);
+  await complete(tx);
+}
+
+async function migrate(db: IDBDatabase): Promise<void> {
+  const marker = await readOne<number>(db, META, MIGRATED);
+  if (marker === 1) return;
+
+  const rows = await readAll<TrackRow>(db, STORE);
+  let failed = false;
+  for (const row of rows) {
+    if (!row.blob) continue;
+    try {
+      await promote(db, row.id, await row.blob.arrayBuffer());
+    } catch {
+      // one unreadable row must not abort the pass; no marker so a later session retries
+      failed = true;
+    }
+  }
+  if (failed) return;
+
+  const tx = db.transaction(META, 'readwrite');
+  tx.objectStore(META).put(1, MIGRATED);
+  await complete(tx);
+}
+
 function createLibrary(db: IDBDatabase): Library {
   return {
     async list() {
-      const tx = db.transaction(STORE, 'readonly');
-      const rows = await getAll<TrackRow>(tx.objectStore(STORE));
+      const rows = await readAll<TrackRow>(db, STORE);
       return rows
         .map(toRecord)
         .sort((a, b) => (b.lastPlayedAt || b.addedAt) - (a.lastPlayedAt || a.addedAt));
@@ -86,24 +136,30 @@ function createLibrary(db: IDBDatabase): Library {
         id: crypto.randomUUID(),
         addedAt: now,
         lastPlayedAt: now,
-        blob,
       };
-      const tx = db.transaction(STORE, 'readwrite');
+      const bytes = await blob.arrayBuffer();
+      const tx = db.transaction([STORE, AUDIO], 'readwrite');
       tx.objectStore(STORE).put(row);
+      tx.objectStore(AUDIO).put(bytes, row.id);
       await complete(tx);
       return toRecord(row);
     },
 
-    async blob(id) {
-      const tx = db.transaction(STORE, 'readonly');
-      const row = await getOne<TrackRow>(tx.objectStore(STORE), id);
+    async audio(id) {
+      const stored = await readOne<ArrayBuffer>(db, AUDIO, id);
+      if (stored) return stored;
+      const row = await readOne<TrackRow>(db, STORE, id);
       if (!row) throw new Error(`track not found: ${id}`);
-      return row.blob;
+      if (!row.blob) throw new Error(`track has no audio: ${id}`);
+      const bytes = await row.blob.arrayBuffer();
+      await promote(db, id, bytes);
+      return bytes;
     },
 
     async remove(id) {
-      const tx = db.transaction(STORE, 'readwrite');
+      const tx = db.transaction([STORE, AUDIO], 'readwrite');
       tx.objectStore(STORE).delete(id);
+      tx.objectStore(AUDIO).delete(id);
       await complete(tx);
     },
 
@@ -133,8 +189,7 @@ function createLibrary(db: IDBDatabase): Library {
     },
 
     async usage() {
-      const tx = db.transaction(STORE, 'readonly');
-      const rows = await getAll<TrackRow>(tx.objectStore(STORE));
+      const rows = await readAll<TrackRow>(db, STORE);
       const used = rows.reduce((sum, row) => sum + (Number.isFinite(row.bytes) ? row.bytes : 0), 0);
       const storage = storageApi();
       if (typeof storage?.estimate !== 'function') {
@@ -175,11 +230,18 @@ export function openLibrary(name = DB_NAME): Promise<Library> {
     const req = indexedDB.open(name, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (db.objectStoreNames.contains(STORE)) return;
-      const store = db.createObjectStore(STORE, { keyPath: 'id' });
-      store.createIndex(LAST_PLAYED, LAST_PLAYED);
+      if (!db.objectStoreNames.contains(STORE)) {
+        const store = db.createObjectStore(STORE, { keyPath: 'id' });
+        store.createIndex(LAST_PLAYED, LAST_PLAYED);
+      }
+      if (!db.objectStoreNames.contains(AUDIO)) db.createObjectStore(AUDIO);
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
     };
-    req.onsuccess = () => resolve(createLibrary(req.result));
+    req.onsuccess = () => {
+      const db = req.result;
+      void migrate(db).catch(() => undefined);
+      resolve(createLibrary(db));
+    };
     req.onerror = () => reject(req.error ?? new Error(`could not open ${name}`));
     req.onblocked = () => reject(new Error(`blocked opening ${name}`));
   });

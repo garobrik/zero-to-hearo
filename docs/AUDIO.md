@@ -96,8 +96,8 @@ stereo WAV** (off the main thread, so the UI stays responsive; show a `reading �
 Mono and stereo both work; the worklet modulo-indexes channels.
 
 After `addBuffers`, **drop the `AudioBuffer`** — keeping it doubles memory (the wasm heap
-already holds a copy). Keep only the original `Blob` (for re-decode after eviction) and the
-peaks array.
+already holds a copy). Keep only the original file bytes (for re-decode after eviction) and
+the peaks array.
 
 Memory budget: stereo Float32 at 48 kHz ⇒ 384 KB/s ⇒ **92 MB per 4 minutes**. Refuse (with
 a message) above **12 minutes** (`src/lib/limits.ts`); longer imports would approach the
@@ -116,7 +116,7 @@ AAC 48 kHz stereo, `ftyp qt`): full extraction → **195,542 B**, trim 2–8 s �
 and **6.00 s** of audio, no video track, output type `audio/mp4`. Chromium 159 decodes both;
 Node 22 runs the same conversion in the vitest suite (no `AudioContext` needed). The
 extracted audio is decoded and its peak envelope computed once for the trim sheet; only the
-AAC blob is stored, never the recording.
+AAC bytes are stored, never the recording.
 
 ## 3. Clock ownership (the important architectural decision)
 

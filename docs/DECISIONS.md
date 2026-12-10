@@ -78,16 +78,39 @@ The store is shallow (`set(patch)` merges) and notifies synchronously. The canva
 entirely and reads the engine — putting 60 fps position updates through a pub/sub would be
 absurd.
 
-## 5. Storage: the source file, plus precomputed peaks
+## 5. Storage: source bytes and peaks, never blobs
 
-IndexedDB, one object store, one record per track holding the stored `Blob` (the original
-upload, or the extracted audio for a screen recording) and a `Float32Array` of 2048 min/max
-buckets.
+IndexedDB, three object stores. `tracks` holds one metadata row per track (`keyPath: 'id'`)
+including a `Float32Array` of 2048 min/max buckets; `audio` holds the file's bytes as an
+`ArrayBuffer` under the same id; `meta` holds migration bookkeeping.
 
-- **Blob, not decoded PCM.** 4× smaller, and re-decoding is ~2 s once per session. For an
-  audio upload the blob is exactly the bytes the user gave us, so re-adding quality later is
-  possible; for a screen recording it is the demuxed audio-only MP4 (the video is never
+- **No `Blob` ever crosses IndexedDB.** On iOS Safari a blob read out of the database can be
+  read **once per session**: import a file, reload, tap the piece (works), tap it again →
+  `couldn't read that file`; the same row is fine after another reload, and downloading a
+  piece you have already played fails the same way. Chromium re-reads the same blob happily,
+  which is why this went unnoticed; the `fake-indexeddb` unit tests carry the invariant
+  because the browser e2e cannot reproduce it. `audio()` reads an `ArrayBuffer` and returns a
+  fresh copy on every call — `decodeAudioData` detaches its input, so a cached buffer would
+  be destroyed by the first decode.
+- **Source bytes, not decoded PCM.** 4× smaller, and re-decoding is ~2 s once per session.
+  For an audio upload the bytes are exactly what the user gave us, so re-adding quality later
+  is possible; for a screen recording they are the demuxed audio-only MP4 (the video is never
   stored).
+- **Cost: `add()` materialises the file in memory once.** It awaits `blob.arrayBuffer()` and
+  writes the metadata and the bytes in one readwrite transaction spanning both stores (so
+  there is never a metadata row without audio), which means the file briefly exists as a
+  Blob, as an ArrayBuffer, and as the copy IndexedDB serialises. That is a transient import
+  spike alongside the decode that already runs for peaks, not a steady-state cost.
+- **Lazy migration from v1.** `DB_VERSION` 2 creates `audio` and `meta` and leaves `tracks`
+  alone. `openLibrary()` starts a background pass (fire and forget, errors swallowed) that
+  walks `tracks` and promotes every row still carrying a `blob` field: read the bytes once,
+  `put` them in `audio`, delete the field, `put` the row back. Boot never awaits it, so a
+  library of a few hundred megabytes does not delay first paint or the first tap. A row whose
+  `arrayBuffer()` rejects is skipped and left intact, the pass keeps going, and the
+  `blobs-migrated` marker is not written, so a later session retries; one bad row can never
+  abort the open or the rest of the migration. `audio()` is the safety net: if the `audio`
+  store has nothing it reads the row, promotes a legacy blob on access, and returns those
+  bytes, so a track is readable whether or not the pass has reached it.
 - **Peaks persisted** so the waveform draws instantly on boot — before, and independently of,
   the decode. The first paint of the app does not wait for audio.
 - Peak extraction is O(n) over the decoded buffer at import; ~30 ms for 4 minutes.
@@ -156,8 +179,9 @@ phone app that scrolls by 4 px looks broken.
 
 - Pure logic (clock arithmetic, scrub accumulation, peaks, formatting, the title parser) is
   unit-tested in Node — no browser, no fake timers, injectable `now`.
-- IndexedDB is tested against `fake-indexeddb`, including a `Float32Array` round-trip and a
-  2 MB blob.
+- IndexedDB is tested against `fake-indexeddb`, including a `Float32Array` round-trip, a
+  2 MB `ArrayBuffer`, repeated `audio()` reads, and the v1 migration (including a row whose
+  blob cannot be read).
 - E2E asserts **audio is actually flowing** (`AnalyserNode` peak > 0.02), not merely that a
   clock is ticking. A clock that ticks with no sound is exactly the bug class this app is
   prone to (see `docs/AUDIO.md` trap #1).
@@ -215,8 +239,8 @@ three design laws allow.
 ## 11. File management: title, fileName, rename, download
 
 Every record keeps two names. `title` is the display name and is editable; `fileName` is the
-original upload name and is never edited. The stored blob is always the user's original
-bytes, so a download is byte-identical and only the suggested filename changes.
+original upload name and is never edited. The stored bytes are always the user's original
+file, so a download is byte-identical and only the suggested filename changes.
 
 **Naming at upload.** One file picked or dropped stops at an inline naming step in the
 library footer instead of importing immediately. A filename is a poor title, and asking for
@@ -231,20 +255,20 @@ that a future screen-recording extractor will use, rather than a second import p
 **Rename without a schema bump.** Rename is a read-modify-write of the existing record in
 the same object store. `title` already existed and is not indexed, so no version bump is
 needed: IndexedDB versions describe structure (stores and indexes), not values. An unknown
-id throws, the same way `blob(id)` does. `cleanTitle` trims, collapses whitespace, strips
+id throws, the same way `audio(id)` does. `cleanTitle` trims, collapses whitespace, strips
 control characters and caps at 120 characters; an empty result is rejected and the old
 title stays. The inline input is a sibling of the row's load button, because an `<input>`
 inside a `<button>` is invalid and would fire the load action on every keystroke. Rename
 swaps only the title line: the meta line remains visible and the 44px title line height
 is fixed, so the row and its action block do not jump.
 
-**Download.** `download` reads the stored blob, creates an object URL, clicks a temporary
-`<a download="…">`, and revokes the URL afterwards. The filename is
-`downloadName(title, fileName)`: unsafe filesystem characters become `-`, dash/space runs
-collapse, the stem caps at 80 characters, and the extension comes from `fileName` (or none
-if the original had none). There is no File System Access API and no silent save on iOS —
-Safari opens the blob in Quick Look or the share sheet, where the user chooses "save to
-files". That is a platform limit, not a bug in the button.
+**Download.** `download` reads the stored bytes, rebuilds a `Blob` with the record's `mime`,
+creates an object URL, clicks a temporary `<a download="…">`, and revokes the URL afterwards.
+The filename is `downloadName(title, fileName)`: unsafe filesystem characters become `-`,
+dash/space runs collapse, the stem caps at 80 characters, and the extension comes from
+`fileName` (or none if the original had none). There is no File System Access API and no
+silent save on iOS — Safari opens the blob in Quick Look or the share sheet, where the user
+chooses "save to files". That is a platform limit, not a bug in the button.
 
 **Delete is confirmed once, in a modal.** The old two-tap `×` that armed for three seconds
 made the most destructive action the least legible one. The row button now always says
@@ -273,7 +297,7 @@ extracted audio is decoded once, `detectTrimRange` finds the first and last 50 m
 above −50 dBFS (0.25 s pad, 1 s minimum), and the trim sheet shows that as the default
 selection over the waveform. Cancelling adds nothing. Confirming with the whole range reuses
 the first extraction; any smaller range runs a second mediabunny trim, which copies the AAC
-samples rather than re-encoding them. Only the resulting `audio/mp4` blob is stored, under
+samples rather than re-encoding them. Only the resulting `audio/mp4` bytes are stored, under
 the original basename with an `.m4a` extension, with `mime: 'audio/mp4'`; the video file is
 discarded.
 
