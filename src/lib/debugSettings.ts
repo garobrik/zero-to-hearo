@@ -1,5 +1,4 @@
 export interface DebugSettings {
-  readout: boolean;
   mono: boolean;
   cheap: boolean;
   keepAlive: boolean;
@@ -8,13 +7,12 @@ export interface DebugSettings {
 export const DEBUG_KEY = 'zth.debug';
 
 export const DEBUG_DEFAULTS: DebugSettings = {
-  readout: false,
   mono: false,
   cheap: false,
   keepAlive: true,
 };
 
-const KEYS = ['readout', 'mono', 'cheap', 'keepAlive'] as const;
+const KEYS = ['mono', 'cheap', 'keepAlive'] as const;
 
 function defaults(): DebugSettings {
   return { ...DEBUG_DEFAULTS };

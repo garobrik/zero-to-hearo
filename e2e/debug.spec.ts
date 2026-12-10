@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-const STATS = /(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · base /;
+const STATS =
+  /^(stretch|element) · ([0-9a-f]{7}(-dirty)?|unknown) · \d+ Hz · (aligned|cheaper) · (mono|stereo)$/;
+const TIMING =
+  /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3}$/;
 const VIEW = /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · standalone (yes|no)$/;
 
-async function boot(page: Page, url = '/'): Promise<void> {
-  await page.goto(url);
+async function boot(page: Page): Promise<void> {
+  await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }
@@ -18,10 +21,26 @@ async function openSettings(page: Page): Promise<void> {
   await expect(page.locator('.dev-modal')).toBeVisible();
 }
 
-test('the query parameter no longer shows the readout', async ({ page }) => {
-  await boot(page, '/?debug=1');
+async function readoutLines(page: Page): Promise<string[]> {
+  const readout = page.locator('.dev-readout');
+  await expect(readout).toBeVisible();
+  await expect.poll(async () => (await readout.textContent()) ?? '').toMatch(/\d+ Hz/);
+  return ((await readout.textContent()) ?? '').split('\n');
+}
+
+test('the readout lives only in the sheet', async ({ page }) => {
+  await boot(page);
   await expect(page.locator('.debug')).toHaveCount(0);
-  await expect(page.locator('.debug-probe')).toHaveCount(0);
+  await expect(page.locator('.debug-probe')).toHaveCount(1);
+
+  await openSettings(page);
+  await expect(page.locator('.debug')).toHaveCount(0);
+  await expect(page.locator('.dev-readout')).toBeVisible();
+
+  await page.locator('.dev-modal-close').click();
+  await expect(page.locator('.dev-modal')).toBeHidden();
+  await expect(page.locator('.debug')).toHaveCount(0);
+  await expect(page.locator('.debug-probe')).toHaveCount(1);
 });
 
 test('five taps on the library heading open the settings', async ({ page }) => {
@@ -41,9 +60,8 @@ test('five taps on the library heading open the settings', async ({ page }) => {
   const modal = page.locator('.dev-modal');
   await expect(modal).toBeVisible();
   await expect(page.locator('.dev-modal-title')).toHaveText('debug');
-  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(4);
+  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(3);
   await expect(page.locator('.dev-option-label')).toHaveText([
-    'show readout',
     'mono',
     'cheaper preset',
     'silent loop',
@@ -55,46 +73,27 @@ test('five taps on the library heading open the settings', async ({ page }) => {
   await expect(modal).toBeHidden();
 });
 
-test('show readout appears immediately and survives a reload', async ({ page }) => {
+test('the sheet readout reports build, audio and viewport stats', async ({ page }) => {
   await boot(page);
   await openSettings(page);
 
-  const toggle = page.locator('.dev-modal input[data-key="readout"]');
-  await expect(toggle).not.toBeChecked();
-  await toggle.check();
-
-  const debug = page.locator('.debug');
-  await expect(debug).toBeVisible();
-  await expect.poll(async () => (await debug.textContent()) ?? '').toMatch(STATS);
-  const text = (await debug.textContent()) ?? '';
-  const lines = text.split('\n');
-  expect(lines).toHaveLength(2);
-  expect(lines[0]).toContain('drift');
-  expect(lines[1]).toMatch(VIEW);
-
-  await toggle.uncheck();
-  await expect(debug).toHaveCount(0);
-  await toggle.check();
-  await expect(debug).toBeVisible();
-
-  const stored = await page.evaluate(() => localStorage.getItem('zth.debug'));
-  expect(stored).toContain('"readout":true');
-
-  await page.reload();
-  await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
-  await expect(page.locator('.debug')).toBeVisible();
-  await expect.poll(async () => (await page.locator('.debug').textContent()) ?? '').toMatch(STATS);
+  const lines = await readoutLines(page);
+  expect(lines).toHaveLength(3);
+  expect(lines[0]).toMatch(STATS);
+  expect(lines[1]).toMatch(TIMING);
+  expect(lines[2]).toMatch(VIEW);
 });
 
-test('the settings and the readout fit without scrolling', async ({ page }) => {
+test('the sheet and its panel fit without scrolling', async ({ page }) => {
   await boot(page);
   await openSettings(page);
-  await page.locator('.dev-modal input[data-key="readout"]').check();
-  await expect(page.locator('.debug')).toBeVisible();
+  await expect(page.locator('.dev-readout')).toBeVisible();
 
   for (const size of [
     { width: 844, height: 390 },
+    { width: 667, height: 375 },
     { width: 375, height: 667 },
+    { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
     const metrics = await page.evaluate(() => ({
@@ -123,11 +122,37 @@ test('the settings and the readout fit without scrolling', async ({ page }) => {
     }));
     expect(inner.scrollHeight).toBeLessThanOrEqual(inner.clientHeight);
 
-    const debug = await page.locator('.debug').boundingBox();
-    expect(debug).not.toBeNull();
-    expect(debug!.x).toBeGreaterThanOrEqual(0);
-    expect(debug!.y).toBeGreaterThanOrEqual(0);
-    expect(debug!.x + debug!.width).toBeLessThanOrEqual(size.width);
-    expect(debug!.y + debug!.height).toBeLessThanOrEqual(size.height);
+    const readout = await page.locator('.dev-readout').boundingBox();
+    expect(readout).not.toBeNull();
+    expect(readout!.x).toBeGreaterThanOrEqual(0);
+    expect(readout!.y).toBeGreaterThanOrEqual(0);
+    expect(readout!.x + readout!.width).toBeLessThanOrEqual(size.width);
+    expect(readout!.y + readout!.height).toBeLessThanOrEqual(size.height);
   }
+});
+
+test('the switches persist and the readout reports them after a reload', async ({ page }) => {
+  await boot(page);
+  await openSettings(page);
+
+  await page.locator('.dev-modal input[data-key="mono"]').check();
+  await page.locator('.dev-modal input[data-key="cheap"]').check();
+  await page.locator('.dev-modal input[data-key="keepAlive"]').uncheck();
+
+  const stored = await page.evaluate(() => localStorage.getItem('zth.debug'));
+  expect(JSON.parse(stored ?? 'null')).toEqual({ mono: true, cheap: true, keepAlive: false });
+
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.__zthEngine), undefined, { timeout: 30_000 });
+  await expect(page.locator('.keep-alive')).toHaveCount(0);
+
+  await openSettings(page);
+  await expect(page.locator('.dev-modal input[data-key="mono"]')).toBeChecked();
+  await expect(page.locator('.dev-modal input[data-key="cheap"]')).toBeChecked();
+  await expect(page.locator('.dev-modal input[data-key="keepAlive"]')).not.toBeChecked();
+
+  const lines = await readoutLines(page);
+  expect(lines[0]).toMatch(STATS);
+  expect(lines[0]).toContain('cheaper');
+  expect(lines[0]).toContain('mono');
 });

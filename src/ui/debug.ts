@@ -1,4 +1,3 @@
-import { read } from '../lib/debugSettings';
 import { el } from './dom';
 
 export interface DebugStats {
@@ -14,10 +13,10 @@ export interface DebugStats {
   preset: 'aligned' | 'cheaper';
 }
 
-export interface DebugView {
-  start(): void;
-  stop(): void;
-  setVisible(on: boolean): void;
+export interface DebugReadout {
+  element: HTMLElement;
+  open(): void;
+  close(): void;
 }
 
 const REFRESH_MS = 500;
@@ -26,77 +25,69 @@ function seconds(value: number): string {
   return Number.isFinite(value) ? value.toFixed(3) : '0.000';
 }
 
-export function mountDebug(root: HTMLElement, stats: () => DebugStats | null): DebugView {
-  let timer = 0;
-  let node: HTMLElement | null = null;
-  let probe: HTMLElement | null = null;
+export function mountDebug(stats: () => DebugStats | null): DebugReadout {
+  const probe = el('div', { class: 'debug-probe', attrs: { 'aria-hidden': 'true' } });
+  const element = el('p', { class: 'dev-readout' });
+  document.body.append(probe);
 
-  function statsLine(): string {
-    const s = stats();
+  let timer = 0;
+  let running = false;
+
+  function statsLine(s: DebugStats | null): string {
     return [
       s?.kind ?? 'none',
       __COMMIT__,
       `${Math.round(s?.sampleRate ?? 0)} Hz`,
+      s?.preset ?? 'aligned',
+      s?.mono ? 'mono' : 'stereo',
+    ].join(' · ');
+  }
+
+  function timingLine(s: DebugStats | null): string {
+    return [
       `base ${seconds(s?.baseLatency ?? 0)}`,
       `out ${seconds(s?.outputLatency ?? 0)}`,
       `lat ${seconds(s?.latency ?? 0)}`,
       `blk ${s?.blockMs ?? 0}`,
       `int ${s?.interval ?? 0}`,
       `drift ${seconds(s?.drift ?? 0)}`,
-      s?.preset ?? 'aligned',
-      s?.mono ? 'mono' : 'stereo',
     ].join(' · ');
   }
 
   function viewLine(): string {
-    const safe = probe ? Math.round(probe.getBoundingClientRect().height) : 0;
+    const safe = Math.round(probe.getBoundingClientRect().height);
     const vv = Math.round(window.visualViewport?.height ?? window.innerHeight);
     const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    const parts = [
+    return [
       `safe ${safe}`,
       `vv ${vv}`,
       `ih ${Math.round(window.innerHeight)}`,
       `sh ${Math.round(screen.height)}`,
       `standalone ${standalone ? 'yes' : 'no'}`,
-    ];
-    return parts.join(' · ');
+    ].join(' · ');
   }
 
   function update(): void {
-    if (!node) return;
-    node.textContent = `${statsLine()}\n${viewLine()}`;
-  }
-
-  function mount(): void {
-    if (node) return;
-    probe = el('div', { class: 'debug-probe', attrs: { 'aria-hidden': 'true' } });
-    node = el('p', { class: 'debug', attrs: { 'aria-hidden': 'true' } });
-    document.body.append(probe);
-    root.append(node);
-    update();
-    timer = window.setInterval(update, REFRESH_MS);
-    window.addEventListener('orientationchange', update);
-    window.visualViewport?.addEventListener('resize', update);
-  }
-
-  function unmount(): void {
-    window.clearInterval(timer);
-    window.removeEventListener('orientationchange', update);
-    window.visualViewport?.removeEventListener('resize', update);
-    node?.remove();
-    probe?.remove();
-    node = null;
-    probe = null;
-  }
-
-  function setVisible(on: boolean): void {
-    if (on) mount();
-    else unmount();
+    const s = stats();
+    element.textContent = `${statsLine(s)}\n${timingLine(s)}\n${viewLine()}`;
   }
 
   return {
-    start: () => setVisible(read().readout),
-    stop: unmount,
-    setVisible,
+    element,
+    open() {
+      update();
+      if (running) return;
+      running = true;
+      timer = window.setInterval(update, REFRESH_MS);
+      window.addEventListener('orientationchange', update);
+      window.visualViewport?.addEventListener('resize', update);
+    },
+    close() {
+      if (!running) return;
+      running = false;
+      window.clearInterval(timer);
+      window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    },
   };
 }

@@ -207,8 +207,8 @@ scrubber = wireScrubber({
 });
 
 const startup = read();
-const debugView = mountDebug(root, () => engine?.stats() ?? null);
-const devModal = mountDevModal((next) => debugView.setVisible(next.readout));
+const readout = mountDebug(() => engine?.stats() ?? null);
+const devModal = mountDevModal(readout);
 
 const libraryView = mountLibrary({
   load: (id) => {
@@ -237,7 +237,6 @@ const libraryView = mountLibrary({
 });
 const trimSheet = mountTrimSheet();
 root.append(libraryView.root, libraryView.overlay, trimSheet.root, devModal.root);
-debugView.start();
 
 const keepAlive = startup.keepAlive ? createKeepAlive() : null;
 const mediaSession = wireMediaSession({

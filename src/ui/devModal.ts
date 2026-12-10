@@ -1,5 +1,6 @@
 import { read, write } from '../lib/debugSettings';
 import type { DebugSettings } from '../lib/debugSettings';
+import type { DebugReadout } from './debug';
 import { el } from './dom';
 
 export interface DevModal {
@@ -9,13 +10,12 @@ export interface DevModal {
 }
 
 const OPTIONS: { key: keyof DebugSettings; label: string }[] = [
-  { key: 'readout', label: 'show readout' },
   { key: 'mono', label: 'mono' },
   { key: 'cheap', label: 'cheaper preset' },
   { key: 'keepAlive', label: 'silent loop' },
 ];
 
-export function mountDevModal(onChange: (settings: DebugSettings) => void): DevModal {
+export function mountDevModal(readout: DebugReadout): DevModal {
   let settings = read();
 
   const boxes = OPTIONS.map((option) => {
@@ -28,7 +28,6 @@ export function mountDevModal(onChange: (settings: DebugSettings) => void): DevM
       next[option.key] = input.checked;
       settings = next;
       write(settings);
-      onChange(settings);
     });
     const row = el(
       'label',
@@ -69,6 +68,7 @@ export function mountDevModal(onChange: (settings: DebugSettings) => void): DevM
         text: 'debug',
         attrs: { id: 'dev-modal-title' },
       }),
+      readout.element,
       el(
         'div',
         { class: 'dev-options' },
@@ -87,11 +87,13 @@ export function mountDevModal(onChange: (settings: DebugSettings) => void): DevM
     settings = read();
     sync();
     modal.hidden = false;
+    readout.open();
     closeButton.focus();
   }
 
   function close(): void {
     modal.hidden = true;
+    readout.close();
   }
 
   closeButton.addEventListener('click', () => close());
