@@ -288,11 +288,16 @@
   min-width: 44px;
   min-height: 44px;
   margin: -8px -6px 0 0;
-  font-family: var(--font-display);
-  font-weight: 300;
-  font-size: 20px;
-  line-height: 1;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.2;
   opacity: 0.55;
+  white-space: nowrap;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .lib-error {
