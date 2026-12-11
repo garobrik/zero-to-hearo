@@ -165,13 +165,22 @@ share regardless of what the scrubber needed. The grid is now
 header hugs the top (plus `env(safe-area-inset-top)`), and the transport's three buttons
 each own a full-height third of the content width.
 
-Height comes from `position: fixed; inset: 0`, never from `100dvh`. With `top`, `bottom` and
-`height` all set, `height` wins and the box follows `dvh` instead of the viewport; on iOS a
-standalone app behind an opaque status bar can report a `dvh` 20 px taller than the visible
-viewport, which lifted the header under the clock after landscape → portrait. `inset: 0`
-leaves the safe-area padding as the only thing that can move the box. Safe-area
-insets are applied horizontally, at the top, and at the bottom of the grid (`#app`'s
-`padding-bottom`), so the scrubber never sits under a home indicator. Six speed options were
+Height comes from percentages — `html, body { height: 100% }`, `#app { height: 100% }` — with
+no fixed root and no `dvh`. The app was built the other way for a while: `fixed; inset: 0`,
+then a JS height from `visualViewport`, then a scroll listener, each patching the last. The
+actual cause was `viewport-fit=cover`. In an installed iOS app it creates two coordinate
+systems — the frame the page may lay out in and the visible rectangle — and after landscape →
+portrait WebKit laid out against the frame (667) while still insetting the visible window by
+the 20 px status bar, so the document was 20 px taller than the screen and could be scrolled by
+that much. Removing `cover` deleted the second coordinate system and all three workarounds
+with it. The trade: `env(safe-area-inset-*)` are now 0 everywhere, so a notched phone in
+landscape would put content under the notch. Accepted for a layout checked against the iPhone 8.
+
+The viewport meta also carries `maximum-scale=1`. A home-screen web app honours the scale
+limits and MobileSafari ignores them, so the clamp applies only to the installed app — the one
+that zoomed the page in on every orientation change and left it zoomed. It costs pinch-zoom
+there; the Safari tab is unaffected, and the readout's `vs`/`cw` fields exist to check that the
+clamp is holding. Six speed options were
 chosen because they fit one line above the scrubber at 375 px without dropping the type below
 15 px; the alternatives were a slider (imprecise) or two rows (a second band). On short screens
 the row gaps tighten before any type shrinks — the iPhone 8 (667×375 landscape, 375×667

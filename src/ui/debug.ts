@@ -64,6 +64,8 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
     const app = document.querySelector<HTMLElement>('#app');
     const ah = Math.round(app?.getBoundingClientRect().height ?? 0);
     const vh = document.documentElement.clientHeight;
+    const vs = window.visualViewport?.scale ?? 1;
+    const cw = document.documentElement.clientWidth;
     const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
     return [
       `safe ${safe}`,
@@ -74,6 +76,8 @@ export function mountDebug(stats: () => DebugStats | null): DebugReadout {
       `vvt ${Math.round(window.visualViewport?.offsetTop ?? 0)}`,
       `ah ${ah}`,
       `vh ${vh}`,
+      `vs ${vs.toFixed(2)}`,
+      `cw ${cw}`,
       `standalone ${standalone ? 'yes' : 'no'}`,
     ].join(' · ');
   }

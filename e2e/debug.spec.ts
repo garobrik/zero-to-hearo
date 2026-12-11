@@ -6,7 +6,7 @@ const STATS =
 const TIMING =
   /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · late \d+$/;
 const VIEW =
-  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · standalone (yes|no)$/;
+  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · vs \d+\.\d{2} · cw \d+ · standalone (yes|no)$/;
 
 async function boot(page: Page, url = '/'): Promise<void> {
   await page.goto(url);
@@ -195,6 +195,28 @@ test('#app covers the viewport after a resize', async ({ page }) => {
     });
     expect(metrics.viewport).toEqual(size);
     expect(metrics.box).toEqual({ x: 0, y: 0, ...metrics.viewport });
+  }
+});
+
+test('the viewport clamps the page scale, which standalone ios honours', async ({ page }) => {
+  await boot(page);
+  const content = await page.evaluate(
+    () => document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '',
+  );
+  expect(content).toContain('maximum-scale=1');
+
+  for (const size of [
+    { width: 844, height: 390 },
+    { width: 375, height: 667 },
+  ]) {
+    await settleViewport(page, size);
+    const metrics = await page.evaluate(() => ({
+      scale: window.visualViewport?.scale ?? 1,
+      clientWidth: document.documentElement.clientWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(metrics.scale).toBe(1);
+    expect(metrics.clientWidth).toBe(metrics.innerWidth);
   }
 });
 
