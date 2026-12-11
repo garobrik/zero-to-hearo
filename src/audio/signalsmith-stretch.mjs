@@ -27,6 +27,12 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			this.channels = 0;
 			this.buffersIn = [];
 			this.buffersOut = [];
+			this.inputViews = [];
+			this.blockInputViews = [];
+			this.bufferViews = [];
+			this.outputViews = [];
+			this.viewBuffer = null;
+			this.viewBlockSize = 0;
 			this.directFeed = options?.processorOptions?.directFeed !== false;
 
 			this.fedSegment = null; // segment the input cursor belongs to
@@ -242,6 +248,25 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				this.buffersIn.push(bufferPointer + lengthBytes*c);
 				this.buffersOut.push(bufferPointer + lengthBytes*(c + this.channels));
 			}
+			this.viewBuffer = null;
+		}
+
+		updateViews(blockSize) {
+			let wasmModule = this.wasmModule;
+			let memory = wasmModule.exports ? wasmModule.exports.memory.buffer : wasmModule.HEAP8.buffer;
+			if (memory === this.viewBuffer && blockSize === this.viewBlockSize) return;
+			this.viewBuffer = memory;
+			this.viewBlockSize = blockSize;
+			this.inputViews = [];
+			this.blockInputViews = [];
+			this.bufferViews = [];
+			this.outputViews = [];
+			for (let c = 0; c < this.channels; ++c) {
+				this.inputViews.push(new Float32Array(memory, this.buffersIn[c], 128));
+				this.blockInputViews.push(new Float32Array(memory, this.buffersIn[c], blockSize));
+				this.bufferViews.push(new Float32Array(memory, this.buffersIn[c], this.bufferLength));
+				this.outputViews.push(new Float32Array(memory, this.buffersOut[c], blockSize));
+			}
 		}
 
 		// Posts a time update, plus the number of late quanta since the last one
@@ -262,10 +287,16 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 					let read = Math.max(position, audioSamples);
 					let count = Math.min(to, end) - read;
 					if (count > 0) {
-						buffers.forEach((buffer, c) => {
+						let offset = read - from;
+						let sourceOffset = read - audioSamples;
+						for (let c = 0; c < buffers.length; ++c) {
+							let buffer = buffers[c];
 							let channelBuffer = audioBuffer[c%audioBuffer.length];
-							buffer.set(channelBuffer.subarray(read - audioSamples, read - audioSamples + count), read - from);
-						});
+							let limit = Math.min(count, buffer.length - offset);
+							for (let i = 0; i < limit; ++i) {
+								buffer[offset + i] = channelBuffer[sourceOffset + i];
+							}
+						}
 						position = read + count;
 					}
 				}
@@ -280,11 +311,11 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 			this.lastQuantumAt = quantumStartedAt;
 			if (!this.wasmReady) {
-				outputList.forEach(output => {
-					output.forEach(channel => {
-						channel.fill(0);
-					});
-				});
+				for (let o = 0; o < outputList.length; ++o) {
+					for (let c = 0; c < outputList[o].length; ++c) {
+						outputList[o][c].fill(0);
+					}
+				}
 				return true;
 			}
 			if (!outputList[0]?.length) return false;
@@ -306,29 +337,27 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				configure();
 			}
 			let outputBlockSize = outputList[0][0].length;
+			this.updateViews(outputBlockSize);
 
-			let memory = wasmModule.exports ? wasmModule.exports.memory.buffer : wasmModule.HEAP8.buffer;
 			// Buffer list (one per channel)
 			let inputs = inputList[0];
 			if (!currentMapSegment.active) {
-				outputList[0].forEach((_, c) => {
-					let channelBuffer = inputs[c%inputs.length];
-					let buffer = new Float32Array(memory, this.buffersIn[c], outputBlockSize);
-					buffer.fill(0);
-				});
+				for (let c = 0; c < this.channels; ++c) {
+					this.blockInputViews[c].fill(0, 0, outputBlockSize);
+				}
 				// Should detect silent input and skip processing
 				wasmModule._process(outputBlockSize, outputBlockSize);
 			} else if (inputs?.length) {
 				// Live input
-				outputList[0].forEach((_, c) => {
+				for (let c = 0; c < this.channels; ++c) {
+					let buffer = this.blockInputViews[c];
+					buffer.fill(0, 0, outputBlockSize);
 					let channelBuffer = inputs[c%inputs.length];
-					let buffer = new Float32Array(memory, this.buffersIn[c], outputBlockSize);
 					if (channelBuffer) {
-						buffer.set(channelBuffer);
-					} else {
-						buffer.fill(0);
+						let count = Math.min(channelBuffer.length, outputBlockSize);
+						for (let i = 0; i < count; ++i) buffer[i] = channelBuffer[i];
 					}
-				})
+				}
 				wasmModule._process(outputBlockSize, outputBlockSize);
 			} else {
 				let inputTime = currentMapSegment.input + (outputTime - currentMapSegment.output)*currentMapSegment.rate;
@@ -347,28 +376,30 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 						this.fedSegment = currentMapSegment;
 						this.fedFraction = 0;
 						this.fedCursor = inputSamplesEnd;
-						let history = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], this.bufferLength));
-						history.forEach(buffer => buffer.fill(0));
-						this.copyInput(history, inputSamplesEnd - this.bufferLength, inputSamplesEnd);
+						for (let c = 0; c < this.channels; ++c) {
+							this.bufferViews[c].fill(0);
+						}
+						this.copyInput(this.bufferViews, inputSamplesEnd - this.bufferLength, inputSamplesEnd);
 						wasmModule._seek(this.bufferLength, currentMapSegment.rate);
 					}
 
 					// the library reads the rate off the input/output counts, so keep the average exact
 					this.fedFraction += currentMapSegment.rate*outputBlockSize;
 					let inputSamples = Math.floor(this.fedFraction);
-					if (inputSamples > this.bufferLength) inputSamples = this.bufferLength;
+					if (inputSamples > 128) inputSamples = 128;
 					if (inputSamples < 0) inputSamples = 0;
 					this.fedFraction -= inputSamples;
 					if (inputSamples > 0) {
-						let buffers = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], inputSamples));
-						buffers.forEach(buffer => buffer.fill(0));
-						this.copyInput(buffers, this.fedCursor, this.fedCursor + inputSamples);
+						for (let c = 0; c < this.channels; ++c) {
+							this.inputViews[c].fill(0, 0, inputSamples);
+						}
+						this.copyInput(this.inputViews, this.fedCursor, this.fedCursor + inputSamples);
 						this.fedCursor += inputSamples;
 					}
 					wasmModule._process(inputSamples, outputBlockSize);
 				} else {
 					// Fill the buffer with previous input
-					let buffers = outputList[0].map((_, c) => new Float32Array(memory, this.buffersIn[c], this.bufferLength));
+					let buffers = this.bufferViews;
 
 					let blockSamples = 0; // current write position in the temporary input buffer
 					let audioBufferIndex = 0;
@@ -377,7 +408,9 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 					let inputSamples = inputSamplesEnd - this.bufferLength;
 					if (inputSamples < audioSamples) {
 						blockSamples = audioSamples - inputSamples;
-						buffers.forEach(b => b.fill(0, 0, blockSamples));
+						for (let c = 0; c < this.channels; ++c) {
+							buffers[c].fill(0, 0, blockSamples);
+						}
 						inputSamples = audioSamples;
 					}
 					while (audioBufferIndex < this.audioBuffers.length && audioSamples < inputSamplesEnd) {
@@ -387,10 +420,13 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 						// how many samples to copy: min(how many left in the buffer, how many more we need)
 						let count = Math.min(audioBuffer[0].length - startIndex, inputSamplesEnd - inputSamples);
 						if (count > 0) {
-							buffers.forEach((buffer, c) => {
+							for (let c = 0; c < buffers.length; ++c) {
+								let buffer = buffers[c];
 								let channelBuffer = audioBuffer[c%audioBuffer.length];
-								buffer.subarray(blockSamples).set(channelBuffer.subarray(startIndex, startIndex + count));
-							});
+								for (let i = 0; i < count; ++i) {
+									buffer[blockSamples + i] = channelBuffer[startIndex + i];
+								}
+							}
 							audioSamples += count;
 							blockSamples += count;
 						} else { // we're already past this buffer - skip it
@@ -399,7 +435,9 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 						++audioBufferIndex;
 					}
 					if (blockSamples < this.bufferLength) {
-						buffers.forEach(buffer => buffer.subarray(blockSamples).fill(0));
+						for (let c = 0; c < this.channels; ++c) {
+							buffers[c].fill(0, blockSamples);
+						}
 					}
 
 					// constantly seeking, so we don't have to worry about the input buffers needing to be a rate-dependent size
@@ -414,12 +452,9 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 				}
 			}
 			
-			// Re-fetch in case the memory changed (even though there *shouldn't* be any allocations)
-			memory = wasmModule.exports ? wasmModule.exports.memory.buffer : wasmModule.HEAP8.buffer;
-			outputList[0].forEach((channelBuffer, c) => {
-				let buffer = new Float32Array(memory, this.buffersOut[c], outputBlockSize);
-				channelBuffer.set(buffer);
-			});
+			for (let c = 0; c < this.channels; ++c) {
+				outputList[0][c].set(this.outputViews[c]);
+			}
 
 			return true;
 		}
