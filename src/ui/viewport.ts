@@ -1,5 +1,6 @@
 export function fitViewport(root: HTMLElement): () => void {
   let frame = 0;
+  let scrollFrame = 0;
 
   function apply(): void {
     frame = 0;
@@ -14,19 +15,37 @@ export function fitViewport(root: HTMLElement): () => void {
     if (frame === 0) frame = requestAnimationFrame(apply);
   }
 
+  // WebKit can scroll a fixed-element page by the status-bar height after rotation
+  function resetScroll(): void {
+    if (scrollFrame !== 0) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      window.scrollTo(0, 0);
+    });
+  }
+
+  function viewportChanged(): void {
+    schedule();
+    resetScroll();
+  }
+
   const viewport = window.visualViewport;
-  window.addEventListener('resize', schedule);
-  window.addEventListener('orientationchange', schedule);
-  viewport?.addEventListener('resize', schedule);
+  window.addEventListener('resize', viewportChanged);
+  window.addEventListener('orientationchange', viewportChanged);
+  window.addEventListener('scroll', resetScroll);
+  viewport?.addEventListener('resize', viewportChanged);
   viewport?.addEventListener('scroll', schedule);
   apply();
 
   return () => {
     if (frame !== 0) cancelAnimationFrame(frame);
+    if (scrollFrame !== 0) cancelAnimationFrame(scrollFrame);
     frame = 0;
-    window.removeEventListener('resize', schedule);
-    window.removeEventListener('orientationchange', schedule);
-    viewport?.removeEventListener('resize', schedule);
+    scrollFrame = 0;
+    window.removeEventListener('resize', viewportChanged);
+    window.removeEventListener('orientationchange', viewportChanged);
+    window.removeEventListener('scroll', resetScroll);
+    viewport?.removeEventListener('resize', viewportChanged);
     viewport?.removeEventListener('scroll', schedule);
   };
 }

@@ -6,13 +6,7 @@ const STATS =
 const TIMING =
   /^base \d+\.\d{3} · out \d+\.\d{3} · lat \d+\.\d{3} · blk \d+ · int \d+ · drift \d+\.\d{3} · late \d+$/;
 const VIEW =
-  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · dvh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · standalone (yes|no)$/;
-
-function viewNumber(line: string, name: string): number {
-  const match = new RegExp(`(?:^| · )${name} (-?\\d+)(?: · |$)`).exec(line);
-  expect(match).not.toBeNull();
-  return Number(match![1]);
-}
+  /^safe \d+ · vv \d+ · ih \d+ · sh \d+ · sc -?\d+ · vvt -?\d+ · ah \d+ · vh -?\d+ · standalone (yes|no)$/;
 
 async function boot(page: Page, url = '/'): Promise<void> {
   await page.goto(url);
@@ -81,7 +75,7 @@ async function playToSignal(page: Page): Promise<void> {
 test('the readout lives only in the sheet', async ({ page }) => {
   await boot(page);
   await expect(page.locator('.debug')).toHaveCount(0);
-  await expect(page.locator('.debug-probe')).toHaveCount(2);
+  await expect(page.locator('.debug-probe')).toHaveCount(1);
 
   await openSettings(page);
   await expect(page.locator('.debug')).toHaveCount(0);
@@ -90,7 +84,7 @@ test('the readout lives only in the sheet', async ({ page }) => {
   await page.locator('.dev-modal-close').click();
   await expect(page.locator('.dev-modal')).toBeHidden();
   await expect(page.locator('.debug')).toHaveCount(0);
-  await expect(page.locator('.debug-probe')).toHaveCount(2);
+  await expect(page.locator('.debug-probe')).toHaveCount(1);
 });
 
 test('five taps on the library heading open the settings', async ({ page }) => {
@@ -167,13 +161,24 @@ test('the sheet readout reports build, audio and viewport stats', async ({ page 
   expect(late).toBeGreaterThanOrEqual(0);
 });
 
-test('the dvh probe measures the viewport', async ({ page }) => {
+test('a tall spacer cannot scroll the page and the dvh probe is gone', async ({ page }) => {
   await boot(page);
-  await openSettings(page);
+  await expect(page.locator('.debug-probe-dvh')).toHaveCount(0);
 
-  const line = (await readoutLines(page))[2]!;
-  expect(line).toMatch(VIEW);
-  expect(viewNumber(line, 'dvh')).toBe(viewNumber(line, 'ih'));
+  const scrolled = await page.evaluate(async () => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '2000px';
+    document.body.append(spacer);
+    window.scrollTo(0, 40);
+    document.documentElement.scrollTop = 40;
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+    const value = window.scrollY;
+    spacer.remove();
+    return value;
+  });
+  expect(scrolled).toBe(0);
 });
 
 test('#app covers the viewport after a resize', async ({ page }) => {

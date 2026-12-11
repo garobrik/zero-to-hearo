@@ -392,6 +392,8 @@ choice asks the AudioContext for that rate. Precedence: `cheaper` ignores both t
 switches, and `smaller block` ignores `bigger hop` because a 3072-sample hop will not fit a
 2880-sample block. They apply on reload, and the readout prints the effective `blk`/`int`
 alongside the context's real rate.
-The viewport line also reports a `100dvh` probe (`dvh`) beside `scrollY` (`sc`) and
-`visualViewport.offsetTop` (`vvt`), so a device report can tell a `dvh` that disagrees with
-the visible viewport from a page that was scrolled or offset.
+The viewport line also reports `scrollY` (`sc`) and `visualViewport.offsetTop` (`vvt`), so
+a device report can tell a page that was scrolled or offset from the visual viewport. It carries
+no `100dvh` probe: WebKit counted the fixed probe's full `dvh` height as scrollable overflow
+(20 px appeared after landscape → portrait even though fixed boxes should not scroll), so any
+fixed element taller than the visible viewport is a bug here, not a measurement.
