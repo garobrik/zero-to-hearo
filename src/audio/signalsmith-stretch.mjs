@@ -269,11 +269,10 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}
 		}
 
-		// Posts a time update, plus the number of late quanta since the last one
+		// Posts a time update, plus the number of late quanta since playback started
 		reportTime(inputTime) {
 			this.timeIntervalCounter = this.timeIntervalSamples;
 			this.port.postMessage(['time', inputTime, this.lateQuanta]);
-			this.lateQuanta = 0;
 		}
 
 		// Copies source samples [from, to) into `buffers`, zero-padding gaps and past the end
