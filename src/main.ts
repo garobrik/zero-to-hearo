@@ -33,7 +33,6 @@ import type { ShellRefs } from './ui/shell';
 import { onQuintupleTap } from './ui/taps';
 import { wireTransport } from './ui/transport';
 import { mountTrimSheet } from './ui/trim';
-import { fitViewport } from './ui/viewport';
 
 function mulberry32(a: number): () => number {
   return () => {
@@ -695,19 +694,7 @@ window.addEventListener('pagehide', (event) => {
 const observe = new ResizeObserver(() => playhead.frame());
 observe.observe(refs.canvas);
 
-// ios scrolls the page by the status bar height after landscape -> portrait
-function resetScroll(): void {
-  window.scrollTo(0, 0);
-  requestAnimationFrame(() => window.scrollTo(0, 0));
-  window.setTimeout(() => window.scrollTo(0, 0), 250);
-}
-
-window.addEventListener('orientationchange', () => {
-  resetScroll();
-  playhead.frame();
-});
-fitViewport(root);
-window.visualViewport?.addEventListener('resize', resetScroll);
+window.addEventListener('orientationchange', () => playhead.frame());
 window
   .matchMedia('(prefers-color-scheme: dark)')
   .addEventListener('change', () => playhead.frame());

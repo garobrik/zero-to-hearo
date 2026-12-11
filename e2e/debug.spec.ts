@@ -36,15 +36,10 @@ async function settleViewport(page: Page, size: { width: number; height: number 
     .poll(() =>
       page.evaluate(() => {
         const app = document.querySelector<HTMLElement>('#app');
-        if (!app) return '';
-        const style = getComputedStyle(app);
-        return [
-          style.getPropertyValue('--app-height').trim(),
-          style.getPropertyValue('--app-width').trim(),
-        ].join(' ');
+        return app ? Math.round(app.getBoundingClientRect().height) : 0;
       }),
     )
-    .toBe(`${size.height}px ${size.width}px`);
+    .toBe(size.height);
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -203,7 +198,7 @@ test('#app covers the viewport after a resize', async ({ page }) => {
   }
 });
 
-test('#app is sized from the visual viewport', async ({ page }) => {
+test('#app fills the viewport without a fixed root', async ({ page }) => {
   await boot(page);
 
   for (const size of [
@@ -214,19 +209,22 @@ test('#app is sized from the visual viewport', async ({ page }) => {
     const metrics = await page.evaluate(() => {
       const app = document.querySelector<HTMLElement>('#app');
       if (!app) throw new Error('missing app');
+      const rect = app.getBoundingClientRect();
       return {
-        height: getComputedStyle(app).getPropertyValue('--app-height').trim(),
-        width: getComputedStyle(app).getPropertyValue('--app-width').trim(),
-        measured: Math.round(app.getBoundingClientRect().height),
+        left: Math.round(rect.left),
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
         inner: Math.round(window.innerHeight),
-        visual: Math.round(window.visualViewport?.height ?? window.innerHeight),
+        innerWidth: Math.round(window.innerWidth),
+        position: getComputedStyle(app).position,
       };
     });
-    expect(metrics.inner).toBe(size.height);
-    expect(metrics.visual).toBe(metrics.inner);
-    expect(metrics.height).toBe(`${metrics.inner}px`);
-    expect(metrics.width).toBe(`${size.width}px`);
-    expect(metrics.measured).toBe(metrics.inner);
+    expect(metrics.position).toBe('static');
+    expect(metrics.left).toBe(0);
+    expect(metrics.top).toBe(0);
+    expect(metrics.width).toBe(metrics.innerWidth);
+    expect(metrics.height).toBe(metrics.inner);
   }
 });
 

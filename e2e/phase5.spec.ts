@@ -557,10 +557,10 @@ test('landscape type is strictly larger than portrait type', async ({ page }) =>
   await page.waitForFunction(() => {
     const app = document.querySelector<HTMLElement>('#app');
     if (!app) return false;
-    const style = getComputedStyle(app);
+    const rect = app.getBoundingClientRect();
     return (
-      style.getPropertyValue('--app-height').trim() === `${window.innerHeight}px` &&
-      style.getPropertyValue('--app-width').trim() === `${window.innerWidth}px`
+      Math.round(rect.height) === Math.round(window.innerHeight) &&
+      Math.round(rect.width) === Math.round(window.innerWidth)
     );
   });
   const metrics = await page.evaluate(() => {
